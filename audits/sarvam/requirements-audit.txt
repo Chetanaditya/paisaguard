@@ -1,0 +1,25 @@
+# PaisaGuard Sarvam API Feasibility Audit - Dependency Specification
+# Reproducible pinned versions for the pre-development audit environment.
+# Do not add production application frameworks here.
+
+# Core runtime
+python-dateutil==2.9.0.post0
+
+# Sarvam AI Python SDK (official)
+sarvamai==0.1.52
+
+# Environment loading (reads .env for SARVAM_API_KEY only)
+python-dotenv==1.2.4
+
+# HTTP client used by the SDK; pinned for reproducibility
+httpx==0.29.0
+
+# Data validation / schemas for extraction ground truth
+pydantic==2.14.4
+
+# Test framework
+pytest==9.2.0
+
+# Financial decimal arithmetic (stdlib Decimal is used; this pins nothing extra)
+# typing_extensions already present in env
+typing-extensions==4.16.0

@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Frontend (Vite)
+node_modules/
+dist/
+.env.local
+
+# TypeScript build artifacts
+*.tsbuildinfo
+
+# Local AI development tools
+.agents/
+skills-lock.json
+
+# Runtime logs
+*.log

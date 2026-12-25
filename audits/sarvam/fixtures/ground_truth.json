@@ -1,0 +1,202 @@
+{
+  "fixture_a_smartphone_quotation": {
+    "synthetic": true,
+    "merchant": "TechMart Retail Pvt Ltd",
+    "document_type": "Purchase Quotation",
+    "quote_id": "Q-2025-1042",
+    "date": "2025-06-15",
+    "customer": "R. Kumar",
+    "product": "Galaxy S24 Ultra 512GB",
+    "cash_price": "30000.00",
+    "currency": "INR",
+    "gst_included_in_cash_price": true,
+    "offer": {
+      "label": "Offer A",
+      "monthly_emi": "2500.00",
+      "duration_months": "12",
+      "down_payment": "0.00",
+      "processing_fee": "999.00",
+      "protection_plan": "1499.00",
+      "charges": [
+        {
+          "kind": "processing",
+          "label": "Processing fee",
+          "amount": "999.00",
+          "mandatory": "mandatory",
+          "included_in_emi": false
+        },
+        {
+          "kind": "addon",
+          "label": "Protection plan",
+          "amount": "1499.00",
+          "mandatory": "optional",
+          "included_in_emi": false
+        }
+      ],
+      "total_payable": "32498.00"
+    }
+  },
+  "fixture_b_smartphone_quotation": {
+    "synthetic": true,
+    "merchant": "GadgetHub Retail LLP",
+    "document_type": "Purchase Quotation",
+    "quote_id": "Q-2025-1043",
+    "date": "2025-06-15",
+    "customer": "R. Kumar",
+    "product": "Galaxy S24 Ultra 512GB",
+    "cash_price": "30000.00",
+    "currency": "INR",
+    "gst_included_in_cash_price": true,
+    "offer": {
+      "label": "Offer B",
+      "monthly_emi": "2400.00",
+      "duration_months": "12",
+      "down_payment": "0.00",
+      "processing_fee": "499.00",
+      "service_package": "2000.00",
+      "charges": [
+        {
+          "kind": "processing",
+          "label": "Processing fee",
+          "amount": "499.00",
+          "mandatory": "mandatory",
+          "included_in_emi": false
+        },
+        {
+          "kind": "addon",
+          "label": "Service package",
+          "amount": "2000.00",
+          "mandatory": "mandatory",
+          "included_in_emi": false
+        }
+      ],
+      "total_payable": "31299.00"
+    }
+  },
+  "fixture_b_broadband_invoice": {
+    "merchant": "NetFiber Broadband",
+    "document_type": "Tax Invoice",
+    "invoice_id": "INV-8821",
+    "date": "2025-07-01",
+    "customer": "S. Mehta",
+    "plan": "Fiber 100 Mbps",
+    "subscription_period": "2025-07-01 to 2025-07-31",
+    "plan_charge": "999.00",
+    "cgst": "89.91",
+    "sgst": "89.91",
+    "total": "1178.82",
+    "currency": "INR"
+  },
+  "fixture_b_subscription_agreement": {
+    "merchant": "NetFiber Broadband",
+    "document_type": "Subscription Agreement",
+    "agreement_id": "SA-5510",
+    "date": "2025-06-25",
+    "customer": "S. Mehta",
+    "plan": "Fiber 100 Mbps",
+    "monthly_charge": "999.00",
+    "auto_renew": "Yes",
+    "cancellation_fee": "499.00",
+    "billing_cycle": "Monthly",
+    "currency": "INR"
+  },
+  "fixture_c_statement_2025-06": {
+    "statement_period": "2025-06-01 to 2025-06-28",
+    "transactions": [
+      {
+        "date": "2025-06-05",
+        "merchant": "TECHMART RETAIL",
+        "description": "EMI - Galaxy S24 Ultra",
+        "amount": "2500.00",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-06-10",
+        "merchant": "NETFIBER BROADBAND",
+        "description": "Monthly broadband plan",
+        "amount": "1178.82",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-06-15",
+        "merchant": "SALARY CREDIT",
+        "description": "Monthly salary",
+        "amount": "45000.00",
+        "type": "CREDIT"
+      },
+      {
+        "date": "2025-06-20",
+        "merchant": "GROCERY MART",
+        "description": "Supermarket purchase",
+        "amount": "1250.00",
+        "type": "DEBIT"
+      }
+    ]
+  },
+  "fixture_c_statement_2025-07": {
+    "statement_period": "2025-07-01 to 2025-07-28",
+    "transactions": [
+      {
+        "date": "2025-07-05",
+        "merchant": "TECHMART RETAIL",
+        "description": "EMI - Galaxy S24 Ultra",
+        "amount": "2500.00",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-07-01",
+        "merchant": "NETFIBER BROADBAND",
+        "description": "Monthly broadband plan",
+        "amount": "1178.82",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-07-10",
+        "merchant": "SALARY CREDIT",
+        "description": "Monthly salary",
+        "amount": "45000.00",
+        "type": "CREDIT"
+      },
+      {
+        "date": "2025-07-18",
+        "merchant": "OTT STREAMING",
+        "description": "Monthly subscription",
+        "amount": "199.00",
+        "type": "DEBIT"
+      }
+    ]
+  },
+  "fixture_c_statement_2025-08": {
+    "statement_period": "2025-08-01 to 2025-08-28",
+    "transactions": [
+      {
+        "date": "2025-08-05",
+        "merchant": "TECHMART RETAIL",
+        "description": "EMI - Galaxy S24 Ultra",
+        "amount": "2500.00",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-08-01",
+        "merchant": "NETFIBER BROADBAND",
+        "description": "Monthly broadband plan",
+        "amount": "1178.82",
+        "type": "DEBIT"
+      },
+      {
+        "date": "2025-08-10",
+        "merchant": "SALARY CREDIT",
+        "description": "Monthly salary",
+        "amount": "45000.00",
+        "type": "CREDIT"
+      },
+      {
+        "date": "2025-08-22",
+        "merchant": "FOOD DELIVERY",
+        "description": "Restaurant order",
+        "amount": "340.00",
+        "type": "DEBIT"
+      }
+    ]
+  }
+}
