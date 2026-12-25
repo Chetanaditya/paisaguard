@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+/* PaisaGuard design tokens — see design-system/paisaguard/MASTER.md */
+@theme {
+  --color-background: #f6f7f2;
+  --color-surface: #ffffff;
+  --color-primary: #102d24;
+  --color-on-primary: #ffffff;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-error: #b91c1c;
+  --color-foreground: #374151;
+  --color-muted: #4b5563;
+  --color-muted-light: #9ca3af;
+  --color-border: #6b7280;
+  --color-border-subtle: #cbd5e1;
+
+  --font-sans: "IBM Plex Sans", ui-sans-system, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --shadow-sm: 0 1px 3px rgba(16, 45, 36, 0.08);
+  --shadow-md: 0 4px 6px rgba(16, 45, 36, 0.1);
+  --shadow-lg: 0 10px 15px rgba(16, 45, 36, 0.12);
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible keyboard focus everywhere (never remove without replacement) */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Financial values must not shift layout */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
