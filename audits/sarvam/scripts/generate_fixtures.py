@@ -256,6 +256,112 @@ GROUND_TRUTH["fixture_b_subscription_agreement"] = {
 }
 
 # ---------------------------------------------------------------------------
+# Fixture B-discrepancy: agreement vs invoice with unauthorized-looking
+# (absent-from-agreement) charges. GST math on the invoice is correct;
+# the disputed amount is conditional pending provider clarification.
+#   Expected: 799 * 1.18 = 942.82
+#   Disputed before GST: 199 + 150 = 349.00 ; GST on it: 62.82 ; total 411.82
+# ---------------------------------------------------------------------------
+discrepancy_agreement_lines = [
+    ("SYNTHETIC TEST DOCUMENT - NOT A REAL AGREEMENT", 10, True),
+    ("NETFIBER BROADBAND", 16, True),
+    ("Service Agreement", 13, True),
+    ("Agreement ID: SA-2025-0771", 11, False),
+    ("Date: 2025-06-25", 11, False),
+    ("Customer: S. Mehta", 11, False),
+    ("Account: NB-8842", 11, False),
+    ("", 8, False),
+    ("Service: Fiber 100 Mbps", 11, False),
+    ("Billing period: 2025-07-01 to 2025-07-31", 11, False),
+    ("", 8, False),
+    ("Monthly broadband plan: \u20B9799.00 (excluding GST)", 11, False),
+    ("GST: 18%", 11, False),
+    ("Entertainment add-on: Not included in this agreement", 11, False),
+    ("Additional paid services require prior customer approval.", 11, False),
+    ("Expected monthly payable: \u20B9942.82", 11, True),
+    ("", 8, False),
+    ("Synthetic fixture generated for software testing only.", 9, False),
+    ("Authorised signatory: ____________", 10, False),
+]
+
+discrepancy_invoice_lines = [
+    ("SYNTHETIC TEST DOCUMENT - NOT A REAL INVOICE", 10, True),
+    ("NETFIBER BROADBAND", 16, True),
+    ("Tax Invoice", 13, True),
+    ("Invoice ID: INV-2025-0917", 11, False),
+    ("Date: 2025-07-01", 11, False),
+    ("Customer: S. Mehta", 11, False),
+    ("Account: NB-8842", 11, False),
+    ("", 8, False),
+    ("Billing period: 2025-07-01 to 2025-07-31", 11, False),
+    ("", 8, False),
+    ("Broadband plan: \u20B9799.00", 11, False),
+    ("Entertainment add-on: \u20B9199.00", 11, False),
+    ("Additional service charge: \u20B9150.00", 11, False),
+    ("Subtotal: \u20B91,148.00", 11, False),
+    ("GST at 18%: \u20B9206.64", 11, False),
+    ("Total payable: \u20B91,354.64", 11, True),
+    ("", 8, False),
+    ("Synthetic fixture generated for software testing only.", 9, False),
+    ("Authorised signatory: ____________", 10, False),
+]
+
+make_pdf(FIXTURES / "fixture_b_discrepancy_agreement.pdf", discrepancy_agreement_lines)
+make_png(FIXTURES / "fixture_b_discrepancy_agreement.png", discrepancy_agreement_lines)
+make_pdf(FIXTURES / "fixture_b_discrepancy_invoice.pdf", discrepancy_invoice_lines)
+make_png(FIXTURES / "fixture_b_discrepancy_invoice.png", discrepancy_invoice_lines)
+
+GROUND_TRUTH["fixture_b_discrepancy_agreement"] = {
+    "synthetic": True,
+    "merchant": "NetFiber Broadband",
+    "document_type": "Service Agreement",
+    "agreement_id": "SA-2025-0771",
+    "date": "2025-06-25",
+    "customer": "S. Mehta",
+    "account_reference": "NB-8842",
+    "service": "Fiber 100 Mbps",
+    "billing_period": "2025-07-01 to 2025-07-31",
+    "monthly_plan_charge": "799.00",
+    "gst_rate_pct": "18",
+    "entertainment_addon_included": False,
+    "additional_services_require_approval": True,
+    "expected_monthly_payable": "942.82",
+    "currency": "INR",
+}
+GROUND_TRUTH["fixture_b_discrepancy_invoice"] = {
+    "synthetic": True,
+    "merchant": "NetFiber Broadband",
+    "document_type": "Tax Invoice",
+    "invoice_id": "INV-2025-0917",
+    "date": "2025-07-01",
+    "customer": "S. Mehta",
+    "account_reference": "NB-8842",
+    "billing_period": "2025-07-01 to 2025-07-31",
+    "line_items": [
+        {"label": "Broadband plan", "amount": "799.00"},
+        {"label": "Entertainment add-on", "amount": "199.00"},
+        {"label": "Additional service charge", "amount": "150.00"},
+    ],
+    "subtotal": "1148.00",
+    "gst_rate_pct": "18",
+    "gst_amount": "206.64",
+    "total_payable": "1354.64",
+    "currency": "INR",
+    "expected": {
+        "expected_payable": "942.82",
+        "potentially_disputed_before_gst": "349.00",
+        "associated_gst": "62.82",
+        "total_potentially_disputed": "411.82",
+        "confirmed_arithmetic_overcharge": "0.00",
+        "invoice_gst_mathematically_correct": True,
+        "classification_note": (
+            "Charges absent from the agreement are conditional pending provider "
+            "clarification, not proven unauthorized."
+        ),
+    },
+}
+
+# ---------------------------------------------------------------------------
 # Fixture C: Three months of synthetic transaction statements
 # ---------------------------------------------------------------------------
 months = [

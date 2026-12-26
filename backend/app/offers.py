@@ -813,7 +813,7 @@ class OfferAnalysisService:
         self, data: bytes, filename: str, *, resume_job_id: str | None
     ) -> tuple[ExtractedOffer, dict | None]:
         digest = hashlib.sha256(data).hexdigest()
-        cached = self._offer_by_hash.get(digest)
+        cached = self._offer_by_hash.get(f"extraction-v2:{digest}")
         if cached is not None:
             logger.info("offer docai reused from session cache filename=%s", filename)
             return cached
@@ -835,12 +835,15 @@ class OfferAnalysisService:
                     "charges must be a JSON array of objects with keys kind "
                     "(processing|admin|insurance|tax|discount|addon|other), label, amount, "
                     "mandatory (mandatory|optional|unknown), included_in_emi (true|false|null), "
-                    "source_excerpt. Interest rate only if explicitly stated, else null."
+                    "source_excerpt. Interest rate only if explicitly stated, else null. "
+                    "Return the provider exactly as headed at the top of the document. "
+                    "Amounts may be preceded by a corrupted currency glyph (shown as a block "
+                    "character); read the numeric value that follows it."
                 ),
             )
         )
         offer = _offer_from_extraction(extraction.values)
-        self._offer_by_hash[digest] = (offer, results)
+        self._offer_by_hash[f"extraction-v2:{digest}"] = (offer, results)
         return offer, results
 
     def analyze(

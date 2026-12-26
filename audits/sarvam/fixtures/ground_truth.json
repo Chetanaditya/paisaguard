@@ -100,6 +100,61 @@
     "billing_cycle": "Monthly",
     "currency": "INR"
   },
+  "fixture_b_discrepancy_agreement": {
+    "synthetic": true,
+    "merchant": "NetFiber Broadband",
+    "document_type": "Service Agreement",
+    "agreement_id": "SA-2025-0771",
+    "date": "2025-06-25",
+    "customer": "S. Mehta",
+    "account_reference": "NB-8842",
+    "service": "Fiber 100 Mbps",
+    "billing_period": "2025-07-01 to 2025-07-31",
+    "monthly_plan_charge": "799.00",
+    "gst_rate_pct": "18",
+    "entertainment_addon_included": false,
+    "additional_services_require_approval": true,
+    "expected_monthly_payable": "942.82",
+    "currency": "INR"
+  },
+  "fixture_b_discrepancy_invoice": {
+    "synthetic": true,
+    "merchant": "NetFiber Broadband",
+    "document_type": "Tax Invoice",
+    "invoice_id": "INV-2025-0917",
+    "date": "2025-07-01",
+    "customer": "S. Mehta",
+    "account_reference": "NB-8842",
+    "billing_period": "2025-07-01 to 2025-07-31",
+    "line_items": [
+      {
+        "label": "Broadband plan",
+        "amount": "799.00"
+      },
+      {
+        "label": "Entertainment add-on",
+        "amount": "199.00"
+      },
+      {
+        "label": "Additional service charge",
+        "amount": "150.00"
+      }
+    ],
+    "subtotal": "1148.00",
+    "gst_rate_pct": "18",
+    "gst_amount": "206.64",
+    "total_payable": "1354.64",
+    "currency": "INR",
+    "expected": {
+      "expected_payable": "942.82",
+      "potentially_disputed_before_gst": "349.00",
+      "associated_gst": "62.82",
+      "total_potentially_disputed": "411.82",
+      "confirmed_arithmetic_overcharge": "0.00",
+      "invoice_gst_mathematically_correct": true,
+      "classification_note": "Charges absent from the agreement are conditional pending provider clarification, not proven unauthorized."
+    }
+  },
   "fixture_c_statement_2025-06": {
     "statement_period": "2025-06-01 to 2025-06-28",
     "transactions": [
