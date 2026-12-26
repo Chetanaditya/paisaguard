@@ -242,6 +242,133 @@ export async function analyzeOffers(
   return requestJson<OfferAnalysisResponse>('/api/offers/analyze', { method: 'POST', body: form }, timeoutMs)
 }
 
+/* ------------------------------------------------------------------ */
+/* Bill Intelligence                                                   */
+/* ------------------------------------------------------------------ */
+
+export type BillChargeKind = 'plan' | 'addon' | 'service' | 'discount' | 'credit' | 'tax' | 'other'
+
+export interface BillCharge {
+  kind: BillChargeKind
+  label: string
+  amount: string
+  quantity: string | null
+  source_excerpt: string | null
+}
+
+export interface ExtractedAgreement {
+  provider: string | null
+  customer: string | null
+  account_reference: string | null
+  service_description: string | null
+  base_plan_label: string | null
+  billing_period: string | null
+  validity: string | null
+  monthly_plan_charge: string | null
+  agreed_charges: BillCharge[]
+  discounts: BillCharge[]
+  tax_rate_pct: string | null
+  extraction_warnings: string[]
+}
+
+export interface ExtractedInvoice {
+  provider: string | null
+  customer: string | null
+  account_reference: string | null
+  billing_period: string | null
+  line_items: BillCharge[]
+  subtotal: string | null
+  discount_total: string | null
+  tax_rate_pct: string | null
+  tax_amount: string | null
+  total_payable: string | null
+  extraction_warnings: string[]
+}
+
+export interface ChargeComparison {
+  label: string
+  agreed_amount: string | null
+  invoiced_amount: string | null
+  difference: string | null
+  status: 'matched' | 'amount_differs' | 'amount_unknown' | 'identity_uncertain' | 'amount_conflict' | 'unexpected' | 'duplicate' | 'missing_from_invoice'
+}
+
+export interface BillFinding {
+  kind: 'verified' | 'user_provided' | 'calculated' | 'uncertain' | 'conditional'
+  category: string
+  title: string
+  detail: string
+  amount: string | null
+  evidence: string[]
+}
+
+export interface BillSummary {
+  billed_subtotal: string | null
+  expected_subtotal: string | null
+  billed_tax: string | null
+  correct_tax_on_billed_subtotal: string | null
+  expected_tax: string | null
+  conditional_disputed_gst: string | null
+  tax_rate_pct: string | null
+  actual_billed_amount: string | null
+  expected_payable_amount: string | null
+  confirmed_arithmetic_overcharge: string
+  potentially_disputed_amount: string | null
+  comparable: boolean
+  warnings: string[]
+}
+
+export interface BillAnalysisResponse {
+  agreement: ExtractedAgreement
+  invoice: ExtractedInvoice
+  agreement_evidence: Record<string, unknown> | null
+  invoice_evidence: Record<string, unknown> | null
+  summary: BillSummary
+  charge_comparison: ChargeComparison[]
+  findings: BillFinding[]
+  negotiation_questions: string[]
+  dispute_message: string
+  based_on_user_corrections: boolean
+}
+
+/** Explicit-action-only bill analysis. The only call that may trigger Sarvam work. */
+export async function analyzeBill(
+  agreementFile: File,
+  invoiceFile: File,
+  options: {
+    submissionId?: string
+    jobA?: string
+    jobB?: string
+  } = {},
+  timeoutMs = 240_000,
+): Promise<BillAnalysisResponse> {
+  const form = new FormData()
+  form.append('agreement_file', agreementFile)
+  form.append('invoice_file', invoiceFile)
+  if (options.submissionId) form.append('submission_id', options.submissionId)
+  if (options.jobA) form.append('job_a', options.jobA)
+  if (options.jobB) form.append('job_b', options.jobB)
+  return requestJson<BillAnalysisResponse>('/api/bills/analyze', { method: 'POST', body: form }, timeoutMs)
+}
+
+/** Deterministic bill recalculation from corrected fields. Never calls Sarvam. */
+export async function recalculateBill(payload: {
+  agreement: ExtractedAgreement
+  invoice: ExtractedInvoice
+  source_evidence_a?: Record<string, unknown> | null
+  source_evidence_b?: Record<string, unknown> | null
+}): Promise<BillAnalysisResponse> {
+  return requestJson<BillAnalysisResponse>(
+    '/api/bills/recalculate',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    30_000,
+  )
+}
+
 /** Deterministic recalculation from user-corrected fields. Never calls Sarvam. */
 export async function recalculateOffers(payload: {
   offer_a: ExtractedOffer

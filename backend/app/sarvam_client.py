@@ -30,10 +30,12 @@ from __future__ import annotations
 import io
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from .config import Settings
 from .errors import ApiError, SarvamError
@@ -334,7 +336,9 @@ class SarvamGateway:
         if include is not None:
             kwargs["include"] = include
         response = self._doc_call(self._sdk().doc_ai.get_results, job_id, **kwargs)
-        return _to_plain_dict(response)
+        # BI-023: strip presigned URLs/tokens before evidence leaves the
+        # backend; document names, pages, blocks, coordinates stay intact.
+        return _sanitize_evidence(_to_plain_dict(response))
 
     def poll_document(
         self,
@@ -375,6 +379,37 @@ class SarvamGateway:
         if content_type:
             kwargs["content_type"] = content_type
         return _to_plain_dict(self._doc_call(self._sdk().doc_ai.create_upload_url, **kwargs))
+
+
+_SECRET_KEY_RE = re.compile(
+    r"(token|secret|signature|authorization|access[_-]?key|credential|password|api[_-]?key)",
+    re.IGNORECASE,
+)
+_SIGNED_PARAM_RE = re.compile(r"(X-Amz-|Signature=|AccessKeyId=|X-Amz-Credential)", re.IGNORECASE)
+
+
+def _sanitize_evidence(value: Any) -> Any:
+    """Remove presigned URLs and temporary credentials from API evidence.
+
+    URL values are reduced to their document file name; secret-looking keys
+    are redacted outright. Document text, page numbers, block IDs and
+    coordinates are preserved verbatim (BI-023).
+    """
+    if isinstance(value, dict):
+        return {
+            key: ("[redacted]" if _SECRET_KEY_RE.search(str(key)) else _sanitize_evidence(item))
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_sanitize_evidence(item) for item in value]
+    if isinstance(value, str):
+        if value.startswith(("http://", "https://")) or "://" in value:
+            path = unquote(urlparse(value).path)
+            name = path.rstrip("/").rsplit("/", 1)[-1]
+            return name if name else "[redacted-url]"
+        if _SIGNED_PARAM_RE.search(value):
+            return "[redacted]"
+    return value
 
 
 def _to_plain_dict(response: Any) -> dict[str, Any]:

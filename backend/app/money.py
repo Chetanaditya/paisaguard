@@ -11,7 +11,9 @@ from collections.abc import Iterable
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 CENT = Decimal("0.01")
-_PREFIXES = ("₹", "rs.", "rs", "inr")
+# "■" covers currency-glyph corruption seen in extracted document text
+# (OCR/extraction pipelines sometimes emit a placeholder glyph for ₹).
+_PREFIXES = ("₹", "■", "rs.", "rs", "inr")
 
 
 class MissingFinancialValueError(ValueError):

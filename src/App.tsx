@@ -29,10 +29,16 @@ import {
 } from 'lucide-react'
 import {
   ApiRequestError,
+  analyzeBill,
   analyzeOffers,
   fetchHealth,
+  recalculateBill,
   recalculateOffers,
   type BackendStatus,
+  type BillAnalysisResponse,
+  type BillCharge,
+  type ExtractedAgreement,
+  type ExtractedInvoice,
   type ExtractedOffer,
   type OfferAnalysisResponse,
   type OfferCharge,
@@ -707,7 +713,7 @@ function OfferPage({ service }: { service: Service }) {
 
   dragSetter = (label, value) => {
     const patch = (prev: OfferSlotState) => ({ ...prev, dragOver: value })
-    if (label === 'Offer A') setSlotA(patch)
+    if (label === 'Offer A' || label === 'Service agreement') setSlotA(patch)
     else setSlotB(patch)
   }
 
@@ -1383,6 +1389,835 @@ function CorrectionFields({
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* Bill Intelligence                                                   */
+/* ------------------------------------------------------------------ */
+
+const CHARGE_STATUS_LABEL: Record<string, string> = {
+  matched: 'Matched',
+  amount_differs: 'Amount differs',
+  amount_unknown: 'Price unknown',
+  identity_uncertain: 'Possible renamed service',
+  amount_conflict: 'Conflicting prices',
+  unexpected: 'Not in agreement',
+  duplicate: 'Possible duplicate',
+  missing_from_invoice: 'Agreed, not billed',
+}
+
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function billDifference(row: BillAnalysisResponse['charge_comparison'][number]) {
+  if (row.status === 'amount_conflict') return 'Conflicting prices'
+  if (!row.difference?.trim()) return '—'
+  const amount = Number(row.difference)
+  if (!Number.isFinite(amount)) return '—'
+  const direction = amount > 0 ? ' more' : amount < 0 ? ' less' : ''
+  return inrFormatter.format(Math.abs(amount)) + direction
+}
+
+// Only repair a currency prefix attached to a monetary amount in the INR display.
+// Keep the original text available separately, including any OCR artefacts.
+function billText(text: string) {
+  return text.replace(/(?<![\w■])(?:■|₹)\s*(\d[\d,]*\.\d{2})(?![\w%])/g,
+    (original, digits: string) => {
+      const amount = Number(digits.replaceAll(',', ''))
+      return Number.isFinite(amount) ? inrFormatter.format(amount) : original
+    })
+}
+
+function billExplanation(text: string) {
+  // Backend monetary prose uses ungrouped decimal strings with two paise digits.
+  return billText(text).replace(/(?<![\w.,₹-])-?\d+\.\d{2}(?![\w%]|\.\d)/g,
+    value => formatINR(value))
+}
+
+function billWarning(text: string) {
+  if (text.startsWith('Billing period in extraction') && text.includes('recovered'))
+    return 'We corrected the billing period using the dates printed on your document.'
+  if (text.startsWith('Tax rate in extraction') && text.includes('recovered'))
+    return 'We used the GST rate printed on your document.'
+  if (text.startsWith('Provider in extraction') && text.includes('recovered'))
+    return 'We used the provider named in the document heading.'
+  if (text.startsWith('Account reference in extraction') && text.includes('recovered'))
+    return 'We used the account reference printed on your document.'
+  return billText(text)
+    .replace(' in extraction was not found in the document text and was cleared.', ' was left blank because we could not confirm it in the document.')
+    .replace(' in extraction was not verified against document text; preserved from extraction.', ' could not be verified. Please check the value shown.')
+    .replace('No charge lines recovered from invoice text; model line items preserved.', 'We could not verify the individual invoice charges. Please check them below.')
+    .replace(/^Unsupported line item (.+) was removed during reconciliation\.$/, 'We left out $1 because we could not confirm it in the document.')
+}
+
+function gstCheck(result: BillAnalysisResponse) {
+  const { billed_tax: billed, correct_tax_on_billed_subtotal: correct } = result.summary
+  if (billed && correct) {
+    if (Number(billed) === Number(correct))
+      return 'The GST calculation on your billed subtotal is correct.'
+    const error = result.findings.find(f => f.category === 'tax_error')
+    const direction = Number(billed) > Number(correct) ? 'more' : 'less'
+    const delta = error?.amount ? ` That is ${formatINR(error.amount)} ${direction} than expected.` : ''
+    return `The invoice shows ${formatINR(billed)} in GST. The calculated GST is ${formatINR(correct)}.${delta}`
+  }
+  return 'GST could not be verified with the available information.'
+}
+
+function billFinding(result: BillAnalysisResponse, finding: BillAnalysisResponse['findings'][number]) {
+  const title = billText(finding.title)
+  const amount = finding.amount ? formatINR(finding.amount) : null
+  const corrected = result.based_on_user_corrections
+  switch (finding.category) {
+    case 'unexpected_charge':
+      return {
+        title: title.replace(/^Charge not in the agreement: /, 'Additional charge: '),
+        amount,
+        detail: corrected
+          ? 'This charge is missing from the agreement details you supplied. Ask your provider to confirm whether it applies.'
+          : 'We could not find this charge in the agreement. Ask your provider to confirm whether it applies.',
+      }
+    case 'tax_on_disputed_charges':
+      return {
+        title: 'Net GST difference', amount,
+        detail: 'This GST depends on which charges apply. It is included in the net difference.',
+      }
+    case 'tax_error':
+      return { title, amount, detail: gstCheck(result) }
+    case 'charge_difference': {
+      const row = result.charge_comparison.find(item =>
+        item.status === 'amount_differs' && item.difference === finding.amount &&
+        finding.title === 'Charge differs from agreement: ' + item.label)
+      if (row?.agreed_amount && row.invoiced_amount && row.difference) {
+        const basis = corrected ? 'Based on your corrections, you expected' : 'The agreement lists'
+        return {
+          title: billText(row.label), amount: billDifference(row),
+          detail: `${basis} ${formatINR(row.agreed_amount)}. The invoice shows ${formatINR(row.invoiced_amount)}.`,
+        }
+      }
+      break
+    }
+  }
+  return { title, amount, detail: billExplanation(finding.detail) }
+}
+
+function BillEvidence({ label, source }: { label: string; source: BillAnalysisResponse['agreement_evidence'] }) {
+  const texts = evidenceTexts(source)
+  const original = texts.join('\n')
+  const display = billText(original)
+  return (
+    <details className="mt-4 border-t border-border-subtle pt-4">
+      <summary className="min-h-11 cursor-pointer text-sm font-semibold text-primary">{label}</summary>
+      {original ? (
+        <>
+          <p className="whitespace-pre-wrap rounded-md bg-background p-3 text-sm leading-relaxed">{display}</p>
+          {original !== display && (
+            <details className="mt-3 text-sm text-muted">
+              <summary className="cursor-pointer">Original extracted text before currency formatting</summary>
+              <p className="mt-2 whitespace-pre-wrap">{original}</p>
+            </details>
+          )}
+        </>
+      ) : <p className="text-sm text-muted">Original document text is unavailable.</p>}
+    </details>
+  )
+}
+
+function BillPage({ service }: { service: Service }) {
+  const [slotA, setSlotA] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
+  const [slotB, setSlotB] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
+  const [phase, setPhase] = useState<'idle' | 'processing' | 'done' | 'error'>('idle')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  // Only the analysis response supplies document evidence. Edits and recalculation
+  // responses cannot replace the sources or introduce user-entered excerpts.
+  const [original, setOriginal] = useState<Pick<BillAnalysisResponse,
+    'agreement_evidence' | 'invoice_evidence'> | null>(null)
+  const [result, setResult] = useState<BillAnalysisResponse | null>(null)
+  const [corrections, setCorrections] = useState<{
+    agreement: ExtractedAgreement
+    invoice: ExtractedInvoice
+  } | null>(null)
+  const [recalculating, setRecalculating] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [submissionId, setSubmissionId] = useState(() => crypto.randomUUID())
+
+  dragSetter = (label, value) => {
+    const patch = (prev: OfferSlotState) => ({ ...prev, dragOver: value })
+    if (label === 'Service agreement') setSlotA(patch)
+    else setSlotB(patch)
+  }
+
+  const processing = phase === 'processing'
+  const canAnalyze = Boolean(slotA.file && slotB.file && !slotA.error && !slotB.error && !processing)
+
+  function pickFile(which: 'a' | 'b', file: File) {
+    const error = validateOfferFile(file)
+    const next: OfferSlotState = { file: error ? null : file, error, dragOver: false }
+    if (which === 'a') setSlotA(next)
+    else setSlotB(next)
+    setOriginal(null)
+    setResult(null)
+    setCorrections(null)
+    setPhase('idle')
+    setErrorMessage(null)
+    setSubmissionId(crypto.randomUUID())
+  }
+
+  function removeFile(which: 'a' | 'b') {
+    const empty: OfferSlotState = { file: null, error: null, dragOver: false }
+    if (which === 'a') setSlotA(empty)
+    else setSlotB(empty)
+    setOriginal(null)
+    setResult(null)
+    setCorrections(null)
+    setPhase('idle')
+    setErrorMessage(null)
+    setSubmissionId(crypto.randomUUID())
+  }
+
+  async function handleAnalyze() {
+    if (!slotA.file || !slotB.file || processing) return
+    setPhase('processing')
+    setErrorMessage(null)
+    try {
+      const response = await analyzeBill(slotA.file, slotB.file, { submissionId })
+      setOriginal({
+        agreement_evidence: response.agreement_evidence,
+        invoice_evidence: response.invoice_evidence,
+      })
+      setResult(response)
+      setCorrections({
+        agreement: cloneJson(response.agreement),
+        invoice: cloneJson(response.invoice),
+      })
+      setPhase('done')
+    } catch (err) {
+      setPhase('error')
+      if (err instanceof ApiRequestError) {
+        const pollHint =
+          err.code === 'sarvam_poll_timeout'
+            ? ' Press Analyze Bill again with the same files — processing resumes instead of resubmitting the documents.'
+            : ''
+        setErrorMessage(`${err.message}${pollHint}`)
+      } else {
+        setErrorMessage('The bill analysis failed unexpectedly. Please try again.')
+      }
+    }
+  }
+
+  function patchAgreement(patch: Partial<ExtractedAgreement>) {
+    setCorrections((prev) =>
+      prev ? { ...prev, agreement: { ...prev.agreement, ...patch } } : prev,
+    )
+  }
+
+  function patchInvoice(patch: Partial<ExtractedInvoice>) {
+    setCorrections((prev) =>
+      prev ? { ...prev, invoice: { ...prev.invoice, ...patch } } : prev,
+    )
+  }
+
+  type ChargeListName = 'agreed_charges' | 'discounts' | 'line_items'
+  type ChargeTarget = ExtractedAgreement | ExtractedInvoice
+
+  function getCharges(target: ChargeTarget, list: ChargeListName): BillCharge[] {
+    if (list === 'line_items') return (target as ExtractedInvoice).line_items
+    return (target as ExtractedAgreement)[list]
+  }
+
+  function withCharges<T extends ChargeTarget>(target: T, list: ChargeListName, charges: BillCharge[]): T {
+    if (list === 'line_items') return { ...target, line_items: charges } as T
+    if (list === 'agreed_charges') return { ...target, agreed_charges: charges } as T
+    return { ...target, discounts: charges } as T
+  }
+
+  function patchCharge(side: 'agreement' | 'invoice', list: ChargeListName, index: number, patch: Partial<BillCharge>) {
+    setCorrections((prev) => {
+      if (!prev) return prev
+      const target = prev[side]
+      const charges = getCharges(target, list).map((c: BillCharge, i: number) =>
+        i === index ? { ...c, ...patch } : c,
+      )
+      return { ...prev, [side]: withCharges(target, list, charges) }
+    })
+  }
+
+  function removeCharge(side: 'agreement' | 'invoice', list: ChargeListName, index: number) {
+    setCorrections((prev) => {
+      if (!prev) return prev
+      const target = prev[side]
+      const charges = getCharges(target, list).filter((_: BillCharge, i: number) => i !== index)
+      return { ...prev, [side]: withCharges(target, list, charges) }
+    })
+  }
+
+  function addCharge(side: 'agreement' | 'invoice', list: ChargeListName) {
+    setCorrections((prev) => {
+      if (!prev) return prev
+      const target = prev[side]
+      const charge: BillCharge = {
+        kind: list === 'discounts' ? 'discount' : 'other',
+        label: 'New charge',
+        amount: '0',
+        quantity: null,
+        source_excerpt: null,
+      }
+      return { ...prev, [side]: withCharges(target, list, [...getCharges(target, list), charge]) }
+    })
+  }
+
+  async function handleRecalculate() {
+    if (!corrections || recalculating) return
+    setRecalculating(true)
+    setErrorMessage(null)
+    try {
+      const response = await recalculateBill({
+        agreement: corrections.agreement,
+        invoice: corrections.invoice,
+        source_evidence_a: original?.agreement_evidence ?? null,
+        source_evidence_b: original?.invoice_evidence ?? null,
+      })
+      setResult(response)
+      setCorrections({
+        agreement: cloneJson(response.agreement),
+        invoice: cloneJson(response.invoice),
+      })
+      setCopied(false)
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiRequestError
+          ? err.message
+          : 'Recalculation failed unexpectedly. Please try again.',
+      )
+    } finally {
+      setRecalculating(false)
+    }
+  }
+
+  async function copyDispute() {
+    if (!result) return
+    try {
+      await navigator.clipboard.writeText(result.dispute_message)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const summary = result?.summary
+
+  return (
+    <div className="bill-page flex flex-col gap-6">
+      <div>
+        <a
+          href="#/"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          Back to overview
+        </a>
+        <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
+        <p className="mt-1 text-base text-muted">{service.tagline}</p>
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-sm font-medium text-success">
+          <Check size={16} aria-hidden="true" />
+          Available — analysis runs only when you press Analyze Bill
+        </p>
+      </div>
+
+      <section aria-labelledby="bill-upload-heading" className="flex flex-col gap-4">
+        <h2 id="bill-upload-heading" className="text-xl font-semibold text-foreground">
+          Upload agreement and invoice
+        </h2>
+        <div className="grid gap-4 md:grid-cols-2">
+          <OfferSlot
+            label="Service agreement"
+            slot={slotA}
+            disabled={processing}
+            onPick={(f) => pickFile('a', f)}
+            onRemove={() => removeFile('a')}
+          />
+          <OfferSlot
+            label="Current invoice"
+            slot={slotB}
+            disabled={processing}
+            onPick={(f) => pickFile('b', f)}
+            onRemove={() => removeFile('b')}
+          />
+        </div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            onClick={handleAnalyze}
+            disabled={!canAnalyze}
+            data-testid="analyze-bill-button"
+            className={btnPrimary}
+          >
+            {processing ? 'Analyzing…' : 'Analyze Bill'}
+          </button>
+          <p className="text-sm text-muted">
+            {slotA.file && slotB.file
+              ? 'Both documents are ready. Analyze Bill sends them for extraction and verification.'
+              : 'Add the original service agreement and the current invoice to enable analysis.'}
+          </p>
+        </div>
+        {processing && (
+          <p role="status" aria-live="polite" className="text-sm font-medium text-primary">
+            Analyzing your bill — extracting both documents and checking every charge against the
+            agreement. This can take a minute.
+          </p>
+        )}
+        {phase === 'error' && errorMessage && (
+          <p
+            role="alert"
+            data-testid="bill-error"
+            className="rounded-md border border-error/40 bg-surface px-4 py-3 text-sm font-medium text-error"
+          >
+            {errorMessage}
+          </p>
+        )}
+      </section>
+
+      {result && summary && (
+        <>
+          <section aria-labelledby="bill-summary-heading" className={cardClass}>
+            <h2 id="bill-summary-heading" className="text-lg font-semibold text-foreground">
+              Billed versus expected
+            </h2>
+            {result.based_on_user_corrections && (
+              <p
+                role="note"
+                className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-background px-3 py-2.5 text-sm font-medium text-warning"
+              >
+                <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                These results include your corrections. Original document evidence is preserved below.
+              </p>
+            )}
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-md bg-background p-4">
+                <p className="text-sm font-medium text-muted">Actual billed amount</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {formatINR(summary.actual_billed_amount)}
+                </p>
+              </div>
+              <div className="rounded-md bg-background p-4">
+                <p className="text-sm font-medium text-muted">Expected payable {result.based_on_user_corrections ? '(based on your corrections)' : '(from agreement)'}</p>
+                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+                  {formatINR(summary.expected_payable_amount)}
+                </p>
+              </div>
+            </div>
+            {summary.comparable && summary.potentially_disputed_amount != null ? (
+              <div className="mt-4 rounded-md border border-primary/30 bg-background p-4">
+                <p className="text-sm font-semibold text-foreground">Potentially disputed amount</p>
+                <p className="mt-1 text-3xl font-semibold tabular-nums text-primary">
+                  {formatINR(summary.potentially_disputed_amount)}
+                </p>
+                {Number(summary.potentially_disputed_amount) > 0 && (
+                  <p className="mt-1 text-sm text-muted">
+                    Ask your provider to review this difference. Any adjustment depends on their review.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-muted">
+                We could not reliably compare these documents. Check the provider and figures below.
+              </p>
+            )}
+            <p className="mt-4 text-sm text-foreground">
+              Confirmed arithmetic overcharge{' '}
+              <strong className="tabular-nums">{formatINR(summary.confirmed_arithmetic_overcharge)}</strong>
+              {Number(summary.confirmed_arithmetic_overcharge) > 0 && summary.comparable && (
+                <span className="block text-muted">
+                  The net difference already accounts for invoice errors. Do not add this amount again.
+                </span>
+              )}
+            </p>
+            {summary.warnings.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-1.5">
+                {summary.warnings.map((warning) => (
+                  <li key={billWarning(warning)} className="flex items-start gap-2 text-sm font-medium text-warning">
+                    <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+                    {warning}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="bill-charges-heading" className={cardClass}>
+            <h2 id="bill-charges-heading" className="text-lg font-semibold text-foreground">
+              Charge comparison
+            </h2>
+            {result.charge_comparison.length === 0 ? (
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                No charges are available for a reliable comparison.
+              </p>
+            ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[520px] border-collapse text-left text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Charge</th>
+                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">{result.based_on_user_corrections ? 'Expected' : 'Agreed'}</th>
+                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Invoiced</th>
+                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Difference</th>
+                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.charge_comparison.map((row, index) => (
+                    <tr key={`${billText(row.label)}-${index}`}>
+                      <th scope="row" className="border-b border-border-subtle px-4 py-3 font-medium text-foreground">
+                        {row.label}
+                      </th>
+                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{formatINR(row.agreed_amount)}</td>
+                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{formatINR(row.invoiced_amount)}</td>
+                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{billDifference(row)}</td>
+                      <td className="border-b border-border-subtle px-4 py-3 font-medium text-muted">
+                        {CHARGE_STATUS_LABEL[row.status] ?? row.status}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            )}
+          </section>
+
+          <section aria-labelledby="bill-tax-heading" className={cardClass}>
+            <h2 id="bill-tax-heading" className="text-lg font-semibold text-foreground">
+              Tax validation
+            </h2>
+            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="font-medium text-muted">Tax rate used</dt>
+                <dd className="mt-1 tabular-nums text-foreground">
+                  {summary.tax_rate_pct ? `${summary.tax_rate_pct}%` : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">GST actually billed</dt>
+                <dd className="mt-1 tabular-nums text-foreground">{formatINR(summary.billed_tax)}</dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">Correct GST on billed subtotal</dt>
+                <dd className="mt-1 tabular-nums text-foreground">
+                  {formatINR(summary.correct_tax_on_billed_subtotal)}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">Expected GST</dt>
+                <dd className="mt-1 tabular-nums text-foreground">{formatINR(summary.expected_tax)}</dd>
+              </div>
+              <div>
+                <dt className="font-medium text-muted">Net GST difference (conditional)</dt>
+                <dd className="mt-1 tabular-nums text-foreground">
+                  {formatINR(summary.conditional_disputed_gst)}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
+              {gstCheck(result)}
+              {result.findings.some(f => f.category === 'tax_on_disputed_charges') && (
+                <span className="mt-2 block">
+                  The conditional GST reflects the net difference in taxable charges, including any
+                  lower charges. It is already included in the amount under review and excludes GST calculation errors.
+                </span>
+              )}
+            </p>
+          </section>
+
+          <section aria-labelledby="bill-findings-heading" className={cardClass}>
+            <h2 id="bill-findings-heading" className="text-lg font-semibold text-foreground">
+              Findings
+            </h2>
+            <ul className="mt-4 flex flex-col gap-4">
+              {result.findings.map((finding, index) => {
+                const display = billFinding(result, finding)
+                const meta = FINDING_KIND[finding.kind]
+                const Icon = meta.icon
+                return (
+                  <li key={`${finding.category}-${index}`} className="flex flex-col gap-1.5">
+                    <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 text-xs font-medium ${meta.className}`}>
+                      <Icon size={13} aria-hidden="true" />
+                      {meta.label}
+                    </span>
+                    <p className="font-semibold text-foreground">
+                      {display.title}
+                      {display.amount && (
+                        <span className="ml-2 tabular-nums text-primary">{display.amount}</span>
+                      )}
+                    </p>
+                    <p className="max-w-prose text-sm leading-relaxed text-muted">
+                      {display.detail}
+                    </p>
+                    {finding.evidence.length > 0 && (
+                      <p className="text-xs text-muted">
+                        Evidence: {finding.evidence.map((e) => `“${billText(e)}”`).join(' ')}
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+
+          {(result.dispute_message || result.negotiation_questions.length > 0) && (
+          <section aria-labelledby="bill-dispute-heading" className={cardClass}>
+            <h2 id="bill-dispute-heading" className="text-lg font-semibold text-foreground">
+              Questions and dispute message
+            </h2>
+            {result.negotiation_questions.length > 0 && (
+              <ul className="mt-3 flex flex-col gap-2">
+                {result.negotiation_questions.map((question) => (
+                  <li key={billExplanation(question)} className="flex items-start gap-2 text-sm text-foreground">
+                    <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
+                    {billExplanation(question)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h3 className="mt-5 text-base font-semibold text-foreground">Dispute message</h3>
+            <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+              {result.dispute_message}
+            </p>
+            {result.dispute_message && (
+              <button type="button" onClick={copyDispute} className={`${btnSecondary} mt-4`}>
+                <Copy size={16} aria-hidden="true" />
+                {copied ? 'Copied' : 'Copy Message'}
+              </button>
+            )}
+          </section>
+          )}
+
+          {corrections && (
+            <section aria-labelledby="bill-corrections-heading" className={cardClass}>
+              <h2 id="bill-corrections-heading" className="text-lg font-semibold text-foreground">
+                Check and correct the extracted figures
+              </h2>
+              <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">
+                Check the figures against your documents. Recalculate uses your edits without
+                reading the documents again.
+              </p>
+              <div className="mt-5 grid gap-6 lg:grid-cols-2">
+                <fieldset disabled={recalculating} className="flex flex-col gap-4">
+                  <legend className="text-base font-semibold text-foreground">Agreement</legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <BillMoneyField
+                      id="corr-agreement-plan"
+                      label="Monthly plan charge (₹)"
+                      value={corrections.agreement.monthly_plan_charge}
+                      onChange={(v) => patchAgreement({ monthly_plan_charge: v })}
+                    />
+                    <BillMoneyField
+                      id="corr-agreement-tax"
+                      label="Tax rate (%)"
+                      value={corrections.agreement.tax_rate_pct}
+                      onChange={(v) => patchAgreement({ tax_rate_pct: v })}
+                    />
+                  </div>
+                  <BillChargeRows
+                    title="Agreed charges"
+                    idPrefix="corr-agreed"
+                    charges={corrections.agreement.agreed_charges}
+                    onPatch={(i, p) => patchCharge('agreement', 'agreed_charges', i, p)}
+                    onRemove={(i) => removeCharge('agreement', 'agreed_charges', i)}
+                    onAdd={() => addCharge('agreement', 'agreed_charges')}
+                  />
+                  <BillChargeRows
+                    title="Documented discounts / credits"
+                    idPrefix="corr-ag-discounts"
+                    charges={corrections.agreement.discounts}
+                    onPatch={(i, p) => patchCharge('agreement', 'discounts', i, p)}
+                    onRemove={(i) => removeCharge('agreement', 'discounts', i)}
+                    onAdd={() => addCharge('agreement', 'discounts')}
+                  />
+                </fieldset>
+                <fieldset disabled={recalculating} className="flex flex-col gap-4">
+                  <legend className="text-base font-semibold text-foreground">Invoice</legend>
+                  <div className="grid grid-cols-2 gap-3">
+                    <BillMoneyField
+                      id="corr-invoice-subtotal"
+                      label="Subtotal (₹)"
+                      value={corrections.invoice.subtotal}
+                      onChange={(v) => patchInvoice({ subtotal: v })}
+                    />
+                    <BillMoneyField
+                      id="corr-invoice-discount"
+                      label="Discount applied (₹)"
+                      value={corrections.invoice.discount_total}
+                      onChange={(v) => patchInvoice({ discount_total: v })}
+                    />
+                    <BillMoneyField
+                      id="corr-invoice-taxrate"
+                      label="Tax rate (%)"
+                      value={corrections.invoice.tax_rate_pct}
+                      onChange={(v) => patchInvoice({ tax_rate_pct: v })}
+                    />
+                    <BillMoneyField
+                      id="corr-invoice-tax"
+                      label="Tax amount (₹)"
+                      value={corrections.invoice.tax_amount}
+                      onChange={(v) => patchInvoice({ tax_amount: v })}
+                    />
+                    <BillMoneyField
+                      id="corr-invoice-total"
+                      label="Total payable (₹)"
+                      value={corrections.invoice.total_payable}
+                      onChange={(v) => patchInvoice({ total_payable: v })}
+                    />
+                  </div>
+                  <BillChargeRows
+                    title="Invoice line items"
+                    idPrefix="corr-lines"
+                    charges={corrections.invoice.line_items}
+                    onPatch={(i, p) => patchCharge('invoice', 'line_items', i, p)}
+                    onRemove={(i) => removeCharge('invoice', 'line_items', i)}
+                    onAdd={() => addCharge('invoice', 'line_items')}
+                  />
+                </fieldset>
+              </div>
+              <button
+                type="button"
+                onClick={handleRecalculate}
+                disabled={recalculating}
+                data-testid="bill-recalculate-button"
+                className={`${btnPrimary} mt-6`}
+              >
+                {recalculating ? 'Recalculating…' : 'Recalculate'}
+              </button>
+            </section>
+          )}
+
+          <section aria-labelledby="bill-evidence-heading" className={cardClass}>
+            <h2 id="bill-evidence-heading" className="text-lg font-semibold text-foreground">
+              Supporting document evidence
+            </h2>
+            <BillEvidence label="Service agreement" source={original?.agreement_evidence ?? null} />
+            <BillEvidence label="Current invoice" source={original?.invoice_evidence ?? null} />
+          </section>
+        </>
+      )}
+    </div>
+  )
+}
+
+function BillMoneyField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  value: string | null
+  onChange: (value: string | null) => void
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value.trim() === '' ? null : e.target.value)}
+        className={`${inputClass} tabular-nums`}
+      />
+    </div>
+  )
+}
+
+function BillChargeRows({
+  title,
+  idPrefix,
+  charges,
+  onPatch,
+  onRemove,
+  onAdd,
+}: {
+  title: string
+  idPrefix: string
+  charges: BillCharge[]
+  onPatch: (index: number, patch: Partial<BillCharge>) => void
+  onRemove: (index: number) => void
+  onAdd: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {charges.map((charge, index) => (
+        <div key={`${charge.label}-${index}`} className="flex flex-col gap-2 rounded-md border border-border-subtle p-3">
+          <div className="flex items-center gap-2">
+            <label className="sr-only" htmlFor={`${idPrefix}-${index}-label`}>
+              {title} charge {index + 1} name
+            </label>
+            <input
+              id={`${idPrefix}-${index}-label`}
+              type="text"
+              value={charge.label}
+              onChange={(e) => onPatch(index, { label: e.target.value })}
+              className={`${inputClass} flex-1`}
+            />
+            <button
+              type="button"
+              onClick={() => onRemove(index)}
+              aria-label={`Remove charge ${charge.label}`}
+              className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-background hover:text-error"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label htmlFor={`${idPrefix}-${index}-amount`} className={labelClass}>
+                Amount (₹)
+              </label>
+              <input
+                id={`${idPrefix}-${index}-amount`}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={charge.amount}
+                onChange={(e) => onPatch(index, { amount: e.target.value })}
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor={`${idPrefix}-${index}-kind`} className={labelClass}>
+                Type
+              </label>
+              <select
+                id={`${idPrefix}-${index}-kind`}
+                value={charge.kind}
+                onChange={(e) => onPatch(index, { kind: e.target.value as BillCharge['kind'] })}
+                className={inputClass}
+              >
+                <option value="plan">Plan</option>
+                <option value="addon">Add-on</option>
+                <option value="service">Service</option>
+                <option value="discount">Discount</option>
+                <option value="credit">Credit</option>
+                <option value="tax">Tax</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={onAdd}
+        className="inline-flex min-h-11 w-fit cursor-pointer items-center rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-background"
+      >
+        + Add a charge
+      </button>
+    </div>
+  )
+}
+
 function ServicePage({ service }: { service: Service }) {
   const Icon = service.icon
   return (
@@ -1529,6 +2364,8 @@ export default function App() {
               <OverviewPage />
             ) : route === 'offers' ? (
               <OfferPage service={service} />
+            ) : route === 'bills' ? (
+              <BillPage service={service} />
             ) : (
               <ServicePage service={service} />
             )}
