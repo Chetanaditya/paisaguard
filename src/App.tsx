@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SubscriptionPage from './features/subscriptions/SubscriptionPage'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
@@ -14,7 +15,6 @@ import {
   Inbox,
   Info,
   LayoutGrid,
-  ListChecks,
   Menu,
   PiggyBank,
   ReceiptText,
@@ -57,12 +57,6 @@ interface Service {
   tagline: string
   description: string
   icon: LucideIcon
-  /** Label of the (future) primary action — shown disabled for now. */
-  ctaLabel: string
-  /** What the service will do, in plain language. Not implemented yet. */
-  futureCapability: string
-  /** Categories that will be checked — no results are claimed. */
-  plannedChecks: string[]
 }
 
 const SERVICES: Service[] = [
@@ -73,15 +67,6 @@ const SERVICES: Service[] = [
     description:
       'Check whether a deal is genuinely a good price, or whether hidden costs make it more expensive than it looks.',
     icon: Tag,
-    ctaLabel: 'Compare this offer',
-    futureCapability:
-      'You will be able to paste a product link or upload a screenshot of an offer, and PaisaGuard will compare the total cost against alternatives before you pay.',
-    plannedChecks: [
-      'Listed price vs market price',
-      'Hidden fees — shipping, handling and GST',
-      'EMI total cost vs paying upfront',
-      'Return policy and offer terms',
-    ],
   },
   {
     id: 'bills',
@@ -90,32 +75,14 @@ const SERVICES: Service[] = [
     description:
       'Check a utility, telecom or card bill for overcharges, duplicates or plan mismatches before you pay it.',
     icon: ReceiptText,
-    ctaLabel: 'Verify this bill',
-    futureCapability:
-      'You will be able to upload a bill (PDF or photo) and PaisaGuard will verify each line item against your plan before you pay.',
-    plannedChecks: [
-      'Billing period matches usage',
-      'Duplicate or pending charges',
-      'Plan rate vs charged rate',
-      'Late fees and surcharges',
-    ],
   },
   {
     id: 'subscriptions',
     title: 'Subscription Intelligence',
-    tagline: 'Eliminate recurring waste.',
+    tagline: 'Review recurring spending.',
     description:
-      'Find subscriptions you no longer use, duplicates you are paying for twice, and price rises you were not told about.',
+      'Track recurring payments, spot price changes and explore a savings plan that respects your priorities.',
     icon: Repeat,
-    ctaLabel: 'Find waste',
-    futureCapability:
-      'You will be able to scan a bank or card statement, or add subscriptions manually, and PaisaGuard will flag the recurring charges worth cancelling.',
-    plannedChecks: [
-      'Active vs unused subscriptions',
-      'Duplicate services, e.g. two music plans',
-      'Price increases since signup',
-      'Free trials that convert to paid',
-    ],
   },
 ]
 
@@ -250,8 +217,7 @@ function Sidebar() {
       <div className="mt-auto p-3">
         {!collapsed && (
           <p className="mb-3 rounded-md bg-background p-3 text-xs leading-relaxed text-muted">
-            Early build — the three services are being built next. No figures are shown until a
-            review runs.
+            Review the supporting evidence before acting on a recommendation.
           </p>
         )}
         <button
@@ -380,7 +346,7 @@ function MobileDrawer({
               ))}
             </nav>
             <p className="mt-auto p-4 text-xs leading-relaxed text-muted">
-              Early build — services are being built next.
+              Choose a service to start a review.
             </p>
           </motion.div>
         </div>
@@ -435,9 +401,8 @@ function OverviewPage() {
           Think before you spend.
         </h1>
         <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
-          Compare an offer before you buy, verify a bill before you pay, or find subscriptions you
-          no longer use. Pick a service below to start — each one is being built now, and nothing
-          is calculated until you submit a document.
+          Compare an offer before you buy, verify a bill before you pay, or review recurring
+          payments for savings opportunities. Choose a service to get started.
         </p>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row">
           <button type="button" onClick={scrollToServices} className={btnPrimary}>
@@ -2218,74 +2183,6 @@ function BillChargeRows({
   )
 }
 
-function ServicePage({ service }: { service: Service }) {
-  const Icon = service.icon
-  return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <a
-          href="#/"
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to overview
-        </a>
-        <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
-        <p className="mt-1 text-base text-muted">{service.tagline}</p>
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-warning/40 bg-surface px-3 py-1.5 text-sm font-medium text-warning">
-          <Clock size={16} aria-hidden="true" />
-          Service in progress — not yet available
-        </p>
-      </div>
-
-      <section
-        aria-labelledby={`${service.id}-empty-heading`}
-        data-testid={`${service.id}-empty-state`}
-        className={cardClass}
-      >
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-background text-muted">
-          <Icon size={26} aria-hidden="true" />
-        </span>
-        <h2 id={`${service.id}-empty-heading`} className="mt-4 text-xl font-semibold text-foreground">
-          {service.title} is not implemented yet
-        </h2>
-        <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
-          {service.futureCapability}
-        </p>
-        <p className="mt-3 text-sm leading-relaxed text-muted">
-          This page is a placeholder for the next build step. No document upload or analysis runs
-          in this build, and no savings figure is shown.
-        </p>
-
-        <div className="mt-6 border-t border-border-subtle pt-5">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-            <ListChecks size={18} aria-hidden="true" className="text-primary" />
-            What we&rsquo;ll check
-          </h3>
-          <ul className="mt-3 flex flex-col gap-2">
-            {service.plannedChecks.map((check) => (
-              <li key={check} className="flex items-start gap-2 text-sm text-foreground">
-                <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-success" />
-                {check}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-3 border-t border-border-subtle pt-5 sm:flex-row sm:items-center">
-          <button type="button" disabled className={btnPrimary}>
-            {service.ctaLabel}
-          </button>
-          <p className="text-sm text-muted">Not available yet — this action is disabled.</p>
-        </div>
-      </section>
-
-      <a href="#/" className={`${btnSecondary} self-start`}>
-        Return to overview
-      </a>
-    </div>
-  )
-}
 
 /* ------------------------------------------------------------------ */
 /* App shell                                                          */
@@ -2295,10 +2192,10 @@ export default function App() {
   const [route, setRoute] = useState<RouteId>(() => routeFromHash())
   const [menuOpen, setMenuOpen] = useState(false)
   const [backendStatus, setBackendStatus] = useState<BackendStatus>('checking')
+  const [healthAttempt, setHealthAttempt] = useState(0)
   const reduceMotion = useReducedMotion()
 
-  // One health check on mount (no retries). Failure only changes the
-  // top-bar status chip — the app remains fully usable with it unavailable.
+  // Only check on mount or when the user explicitly retries the connection.
   useEffect(() => {
     const controller = new AbortController()
     let cancelled = false
@@ -2313,7 +2210,7 @@ export default function App() {
       cancelled = true
       controller.abort()
     }
-  }, [])
+  }, [healthAttempt])
 
   useEffect(() => {
     const onChange = () => {
@@ -2367,7 +2264,10 @@ export default function App() {
             ) : route === 'bills' ? (
               <BillPage service={service} />
             ) : (
-              <ServicePage service={service} />
+              <SubscriptionPage backendStatus={backendStatus} retryConnection={() => {
+                setBackendStatus('checking')
+                setHealthAttempt(attempt => attempt + 1)
+              }} />
             )}
           </motion.div>
         </main>
@@ -2376,8 +2276,7 @@ export default function App() {
           <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-4 pb-24 text-xs text-muted sm:px-6 lg:px-8 lg:pb-4">
             <p className="font-medium text-foreground">PaisaGuard — Think before you spend.</p>
             <p>
-              Financial services are in progress. No amount is shown until a review runs on a
-              document you provide.
+              Estimates are based on the documents you provide.
             </p>
           </div>
         </footer>

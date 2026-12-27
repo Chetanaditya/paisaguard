@@ -22,6 +22,8 @@ from .offers import OfferAnalysisService
 from .offers import router as offers_router
 from .sarvam_client import SarvamGateway
 from .schemas import HealthResponse
+from .subscriptions.routes import router as subscriptions_router
+from .subscriptions.service import SubscriptionService
 
 
 def create_app(settings: Settings | None = None, gateway: SarvamGateway | None = None) -> FastAPI:
@@ -48,17 +50,19 @@ def create_app(settings: Settings | None = None, gateway: SarvamGateway | None =
     app.state.sarvam_gateway = gateway or SarvamGateway(settings)
     app.state.offer_service = OfferAnalysisService(app.state.sarvam_gateway, settings)
     app.state.bill_service = BillAnalysisService(app.state.sarvam_gateway, settings)
+    app.state.subscription_service = SubscriptionService(app.state.sarvam_gateway)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=False,
+        allow_credentials="*" not in settings.cors_origins,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
     )
     register_error_handlers(app)
     app.include_router(offers_router)
     app.include_router(bills_router)
+    app.include_router(subscriptions_router)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
