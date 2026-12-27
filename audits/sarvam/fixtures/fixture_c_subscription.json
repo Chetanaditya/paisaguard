@@ -1,0 +1,455 @@
+{
+  "label": "SYNTHETIC TEST DOCUMENT \u2014 NOT A REAL BANK STATEMENT",
+  "statements": [
+    {
+      "start": "2025-06-01",
+      "end": "2025-06-30",
+      "transactions": [
+        {
+          "transaction_id": "TXDM250601",
+          "date": "2025-06-01",
+          "merchant": "Salary credit - Demo Works",
+          "narration": "Salary credit - Demo Works",
+          "amount": "45000.00",
+          "direction": "credit",
+          "reference": "DM250601",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-01  Salary credit - Demo Works    DM250601   45000.00   CREDIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250602",
+          "date": "2025-06-02",
+          "merchant": "NEFT/Rent",
+          "narration": "NEFT/Rent",
+          "amount": "12000.00",
+          "direction": "debit",
+          "reference": "DM250602",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-02  NEFT/Rent                     DM250602   12000.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250604",
+          "date": "2025-06-04",
+          "merchant": "NETFLIX",
+          "narration": "NETFLIX",
+          "amount": "199.00",
+          "direction": "debit",
+          "reference": "DM250604",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-04  NETFLIX                       DM250604     199.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250607",
+          "date": "2025-06-07",
+          "merchant": "NACH/Loan EMI",
+          "narration": "NACH/Loan EMI",
+          "amount": "4800.00",
+          "direction": "debit",
+          "reference": "DM250607",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-07  NACH/Loan EMI                 DM250607    4800.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250608",
+          "date": "2025-06-08",
+          "merchant": "Spotify Premium",
+          "narration": "Spotify Premium",
+          "amount": "119.00",
+          "direction": "debit",
+          "reference": "DM250608",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-08  Spotify Premium               DM250608     119.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250610",
+          "date": "2025-06-10",
+          "merchant": "POS/Grocery Mart",
+          "narration": "POS/Grocery Mart",
+          "amount": "812.00",
+          "direction": "debit",
+          "reference": "DM250610",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-10  POS/Grocery Mart              DM250610     812.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250612",
+          "date": "2025-06-12",
+          "merchant": "Amazon Prime",
+          "narration": "Amazon Prime",
+          "amount": "299.00",
+          "direction": "debit",
+          "reference": "DM250612",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-12  Amazon Prime                  DM250612     299.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250614",
+          "date": "2025-06-14",
+          "merchant": "Electricity bill",
+          "narration": "Electricity bill",
+          "amount": "900.00",
+          "direction": "debit",
+          "reference": "DM250614",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-14  Electricity bill              DM250614     900.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250616",
+          "date": "2025-06-16",
+          "merchant": "Canva Pro",
+          "narration": "Canva Pro",
+          "amount": "499.00",
+          "direction": "debit",
+          "reference": "DM250616",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-16  Canva Pro                     DM250616     499.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250619",
+          "date": "2025-06-19",
+          "merchant": "UPI/Personal transfer",
+          "narration": "UPI/Personal transfer",
+          "amount": "700.00",
+          "direction": "debit",
+          "reference": "DM250619",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-19  UPI/Personal transfer         DM250619     700.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250622",
+          "date": "2025-06-22",
+          "merchant": "Gym membership",
+          "narration": "Gym membership",
+          "amount": "999.00",
+          "direction": "debit",
+          "reference": "DM250622",
+          "document_id": "fixture_c_subscription_2025-06",
+          "excerpt": "2025-06-22  Gym membership                DM250622     999.00   DEBIT",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "start": "2025-07-01",
+      "end": "2025-07-31",
+      "transactions": [
+        {
+          "transaction_id": "TXDM250701",
+          "date": "2025-07-01",
+          "merchant": "Salary credit - Demo Works",
+          "narration": "Salary credit - Demo Works",
+          "amount": "45000.00",
+          "direction": "credit",
+          "reference": "DM250701",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-01  Salary credit - Demo Works    DM250701   45000.00   CREDIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250702",
+          "date": "2025-07-02",
+          "merchant": "NEFT/Rent",
+          "narration": "NEFT/Rent",
+          "amount": "12000.00",
+          "direction": "debit",
+          "reference": "DM250702",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-02  NEFT/Rent                     DM250702   12000.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250705",
+          "date": "2025-07-05",
+          "merchant": "UPI/NETFLIX INDIA/123456",
+          "narration": "UPI/NETFLIX INDIA/123456",
+          "amount": "199.00",
+          "direction": "debit",
+          "reference": "DM250705",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-05  UPI/NETFLIX INDIA/123456      DM250705     199.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250707",
+          "date": "2025-07-07",
+          "merchant": "NACH/Loan EMI",
+          "narration": "NACH/Loan EMI",
+          "amount": "4800.00",
+          "direction": "debit",
+          "reference": "DM250707",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-07  NACH/Loan EMI                 DM250707    4800.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250708",
+          "date": "2025-07-08",
+          "merchant": "SPOTIFY INDIA",
+          "narration": "SPOTIFY INDIA",
+          "amount": "119.00",
+          "direction": "debit",
+          "reference": "DM250708",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-08  SPOTIFY INDIA                 DM250708     119.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250710",
+          "date": "2025-07-10",
+          "merchant": "POS/Grocery Mart",
+          "narration": "POS/Grocery Mart",
+          "amount": "351.00",
+          "direction": "debit",
+          "reference": "DM250710",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-10  POS/Grocery Mart              DM250710     351.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250712",
+          "date": "2025-07-12",
+          "merchant": "CARD/AMAZON PRIME",
+          "narration": "CARD/AMAZON PRIME",
+          "amount": "299.00",
+          "direction": "debit",
+          "reference": "DM250712",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-12  CARD/AMAZON PRIME             DM250712     299.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250714",
+          "date": "2025-07-14",
+          "merchant": "Electricity bill",
+          "narration": "Electricity bill",
+          "amount": "985.00",
+          "direction": "debit",
+          "reference": "DM250714",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-14  Electricity bill              DM250714     985.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250716",
+          "date": "2025-07-16",
+          "merchant": "CANVA*SUBSCRIPTION",
+          "narration": "CANVA*SUBSCRIPTION",
+          "amount": "499.00",
+          "direction": "debit",
+          "reference": "DM250716",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-16  CANVA*SUBSCRIPTION            DM250716     499.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250719",
+          "date": "2025-07-19",
+          "merchant": "UPI/Personal transfer",
+          "narration": "UPI/Personal transfer",
+          "amount": "700.00",
+          "direction": "debit",
+          "reference": "DM250719",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-19  UPI/Personal transfer         DM250719     700.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250722",
+          "date": "2025-07-22",
+          "merchant": "UPI/GYM MEMBERSHIP",
+          "narration": "UPI/GYM MEMBERSHIP",
+          "amount": "999.00",
+          "direction": "debit",
+          "reference": "DM250722",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-22  UPI/GYM MEMBERSHIP            DM250722     999.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250724",
+          "date": "2025-07-24",
+          "merchant": "Amazon shopping",
+          "narration": "Amazon shopping",
+          "amount": "699.00",
+          "direction": "debit",
+          "reference": "DM250724",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-24  Amazon shopping               DM250724     699.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250726",
+          "date": "2025-07-26",
+          "merchant": "Amazon refund",
+          "narration": "Amazon refund",
+          "amount": "699.00",
+          "direction": "credit",
+          "reference": "DM250726",
+          "document_id": "fixture_c_subscription_2025-07",
+          "excerpt": "2025-07-26  Amazon refund                 DM250726     699.00   CREDIT",
+          "page": 1
+        }
+      ]
+    },
+    {
+      "start": "2025-08-01",
+      "end": "2025-08-31",
+      "transactions": [
+        {
+          "transaction_id": "TXDM250801",
+          "date": "2025-08-01",
+          "merchant": "Salary credit - Demo Works",
+          "narration": "Salary credit - Demo Works",
+          "amount": "45000.00",
+          "direction": "credit",
+          "reference": "DM250801",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-01  Salary credit - Demo Works    DM250801   45000.00   CREDIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250802",
+          "date": "2025-08-02",
+          "merchant": "NEFT/Rent",
+          "narration": "NEFT/Rent",
+          "amount": "12000.00",
+          "direction": "debit",
+          "reference": "DM250802",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-02  NEFT/Rent                     DM250802   12000.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250806",
+          "date": "2025-08-06",
+          "merchant": "NETFLIX.COM",
+          "narration": "NETFLIX.COM",
+          "amount": "199.00",
+          "direction": "debit",
+          "reference": "DM250806",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-06  NETFLIX.COM                   DM250806     199.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250807",
+          "date": "2025-08-07",
+          "merchant": "NACH/Loan EMI",
+          "narration": "NACH/Loan EMI",
+          "amount": "4800.00",
+          "direction": "debit",
+          "reference": "DM250807",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-07  NACH/Loan EMI                 DM250807    4800.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250808",
+          "date": "2025-08-08",
+          "merchant": "SPOTIFY",
+          "narration": "SPOTIFY",
+          "amount": "119.00",
+          "direction": "debit",
+          "reference": "DM250808",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-08  SPOTIFY                       DM250808     119.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250810",
+          "date": "2025-08-10",
+          "merchant": "POS/Grocery Mart",
+          "narration": "POS/Grocery Mart",
+          "amount": "500.00",
+          "direction": "debit",
+          "reference": "DM250810",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-10  POS/Grocery Mart              DM250810     500.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250812",
+          "date": "2025-08-12",
+          "merchant": "Amazon Prime Autopay",
+          "narration": "Amazon Prime Autopay",
+          "amount": "299.00",
+          "direction": "debit",
+          "reference": "DM250812",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-12  Amazon Prime Autopay          DM250812     299.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250814",
+          "date": "2025-08-14",
+          "merchant": "Electricity bill",
+          "narration": "Electricity bill",
+          "amount": "840.00",
+          "direction": "debit",
+          "reference": "DM250814",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-14  Electricity bill              DM250814     840.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250816",
+          "date": "2025-08-16",
+          "merchant": "CANVA",
+          "narration": "CANVA",
+          "amount": "599.00",
+          "direction": "debit",
+          "reference": "DM250816",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-16  CANVA                         DM250816     599.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250819",
+          "date": "2025-08-19",
+          "merchant": "UPI/Personal transfer",
+          "narration": "UPI/Personal transfer",
+          "amount": "700.00",
+          "direction": "debit",
+          "reference": "DM250819",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-19  UPI/Personal transfer         DM250819     700.00   DEBIT",
+          "page": 1
+        },
+        {
+          "transaction_id": "TXDM250822",
+          "date": "2025-08-22",
+          "merchant": "Gym membership autopay",
+          "narration": "Gym membership autopay",
+          "amount": "999.00",
+          "direction": "debit",
+          "reference": "DM250822",
+          "document_id": "fixture_c_subscription_2025-08",
+          "excerpt": "2025-08-22  Gym membership autopay        DM250822     999.00   DEBIT",
+          "page": 1
+        }
+      ]
+    }
+  ],
+  "ground_truth": {
+    "likely_count": 5,
+    "observed_by_month": {
+      "2025-06": "2115.00",
+      "2025-07": "2115.00",
+      "2025-08": "2215.00"
+    },
+    "total_observed": "6445.00",
+    "normalized_monthly": "2215.00",
+    "projected_annual": "26580.00",
+    "projected_annual_change": "1200.00"
+  }
+}

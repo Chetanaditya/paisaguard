@@ -15,7 +15,9 @@ export interface HealthResponse {
 
 export type BackendStatus = 'checking' | 'connected' | 'unavailable'
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:8000'
+const DEFAULT_BASE_URL = window.location.hostname === 'localhost'
+  ? 'http://localhost:8000'
+  : 'http://127.0.0.1:8000'
 
 export const API_BASE_URL = (
   (import.meta.env.VITE_API_URL as string | undefined)?.trim() || DEFAULT_BASE_URL
@@ -166,7 +168,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   init: RequestInit,
   timeoutMs: number,
