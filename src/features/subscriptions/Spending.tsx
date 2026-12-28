@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Analysis, Candidate, DocumentResult } from './types'
-import { displayDate, eligible, inr, merchant, safeText } from './format'
+import { displayDate, eligible, inr, merchant, renewalText, safeText } from './format'
+import { CancelAction } from './CancellationTracking'
 
 export function SpendingOverview({ data, docs }: { data: Analysis; docs: DocumentResult[] }) {
   const start = docs.map(d => d.start).sort()[0]
@@ -42,7 +43,8 @@ function History({ item, data }: {item: Candidate; data: Analysis}) {
     <summary>{merchant(item.subscription_id)} <span>{item.frequency || 'Frequency unknown'} · {inr(last?.amount)}</span></summary>
     <p>{item.merchant.category.replaceAll('_', ' ')} · {item.confidence} recurring pattern</p>
     {item.annual_projection != null && <p>Monthly equivalent {inr(item.normalized_monthly_estimate)} · Annual projection {inr(item.annual_projection)}</p>}
-    {item.renewal && <p>Estimated renewal {displayDate(item.renewal.estimated_date)} based on {displayDate(data.reference_date)}</p>}
+    <p>{renewalText(item.renewal?.estimated_date)}</p>
+    <CancelAction id={item.subscription_id} />
     {changes.map(c => <p key={c.observed_date}>Payment changed from {inr(c.previous)} to {inr(c.current)} on {displayDate(c.observed_date)}</p>)}
     <h3>Payment history</h3>
     {item.observations.map((t, i) => <div className="row" key={i}><span>{displayDate(t.date)} · {safeText(t.narration)}</span><strong>{inr(t.amount)}</strong></div>)}

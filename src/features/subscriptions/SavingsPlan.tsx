@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { inr, merchant, protectedId, safeText } from './format'
+import { inr, merchant, paise, protectedId, safeText } from './format'
+import { CancelAction } from './CancellationTracking'
 import { simulate } from './api'
 import type { Candidate, Choices, Plan, Simulation } from './types'
 
 function monthlyReduction(value: Simulation) {
   // Round the ratio to hundredths of a percent without changing any monetary values.
-  const paise = (s: string) => {
-    if (!s || !/^\d+(\.\d{1,2})?$/.test(s)) return null
-    const [whole, fraction = ''] = s.split('.')
-    return BigInt(whole + fraction.padEnd(2, '0'))
-  }
   const current = paise(value.existing_monthly)
   const savings = paise(value.potential_monthly_savings)
   if (!current || savings === null || savings > current) return null
@@ -30,7 +26,7 @@ function SavingsFigures({ value, reduction, disclaimer = true }: {
       <div><dt>Revised annual projection</dt><dd>{inr(value.revised_annual)}</dd></div>
       <div><dt>Projected spending reduction</dt><dd>{reduction == null ? 'Unavailable' : reduction + '%'}</dd></div>
     </dl>
-    {disclaimer && <p>These are estimated savings. No subscriptions have been cancelled.</p>}
+    {disclaimer && <p>These are estimated savings. PaisaGuard does not cancel subscriptions.</p>}
   </div>
 }
 
@@ -54,6 +50,7 @@ export function SavingsPlan({ value, records }: {value: Plan; records: Candidate
           <strong>{merchant(id)}</strong>
           {record && <div>{inr(record.normalized_monthly_estimate)}/month · {inr(record.annual_projection)}/year</div>}
           <p>{safeText(value.selection_reasons[id])}</p>
+          <CancelAction id={id} />
         </div>
       })}
       {!value.selected_ids.length && <p>No subscriptions selected. Only items you mark rarely used can enter the plan.</p>}

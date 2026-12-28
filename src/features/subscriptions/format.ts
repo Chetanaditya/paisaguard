@@ -13,6 +13,21 @@ export function displayDate(value?: string | null) {
   }) : '—'
 }
 
+export function renewalText(value?: string | null) {
+  if (!value) return 'No renewal estimate is available from these statements.'
+  const date = new Date(value + 'T00:00:00')
+  const past = date.getTime() < new Date().setHours(0, 0, 0, 0)
+  return 'Estimated renewal based on the uploaded statements: ' +
+    date.toLocaleDateString('en-IN', { dateStyle: 'long' }) + '.' +
+    (past ? ' This date has passed. Newer statements may be needed to check the current schedule.' : '')
+}
+
+export function paise(s: string | null) {
+  if (!s || !/^\d+(\.\d{1,2})?$/.test(s)) return null
+  const [whole, fraction = ''] = s.split('.')
+  return BigInt(whole + fraction.padEnd(2, '0'))
+}
+
 export function safeText(value: string) {
   return value.replace(/(?:https?:\/\/|www\.)\S+|(?:bearer\s+|(?:token|secret|authorization|api[_ -]?key|signature|credential|resume_job_id)\s*[:=]\s*(?:bearer\s+)?)\S+/gi, '[hidden]')
 }
