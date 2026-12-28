@@ -10,6 +10,8 @@ import { Preference, RecommendationList } from './RecommendationList'
 import { SavingsPlan, SavingsSimulator } from './SavingsPlan'
 import type { Choice, Choices, Insight, Report, Review, Statement, Upload } from './types'
 import './subscriptions.css'
+import { CancellationContext, TrackingSummary, useTracking } from './CancellationTracking'
+import { CancellationAssistance } from './CancellationAssistance'
 
 interface Props {
   backendStatus: BackendStatus
@@ -31,6 +33,7 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
   const [notice, setNotice] = useState('')
   const [revision, setRevision] = useState(0)
   const pending = useRef(false)
+  const tracking = useTracking()
   const data = review?.complete ? review.analysis : null
   const analysisId = review?.analysis_id
   const report = custom || review?.recommendations
@@ -51,6 +54,7 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
     setDismissed([])
   }
   function change(next: Upload[]) {
+    tracking.clear()
     reset()
     setFiles(next)
     setExpired(false)
@@ -99,9 +103,13 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
   }
   function save(statements: Statement[]) {
     if (!analysisId) return
+    tracking.select('')
     void run('edit', async () => {
-      update(await recalculate(analysisId, statements))
-      setNotice('Review updated. Generate a new plan to use the corrected payments.')
+      const result = await recalculate(analysisId, statements)
+      const removed = tracking.reconcile(records, result)
+      update(result)
+      setNotice('Review updated. Generate a new plan to use the corrected payments.' +
+        (removed ? ' Cancellation reports were cleared for subscriptions we could no longer match.' : ''))
     })
   }
   function setChoice(id: string, choice: Choice) {
@@ -139,8 +147,12 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
       <p role="status">We need more information before we can estimate spending. Check the statements below and replace any incomplete files.</p>
       <Diagnostics docs={review.documents} files={files} warnings={review.warnings} />
     </>}
-    {review && data && analysisId && <>
+    {review && data && analysisId && <CancellationContext.Provider
+      value={{ tracking, records, choices, disabled: expired || !!busy }}>
       <SpendingOverview data={data} docs={review.documents} />
+      <TrackingSummary />
+      {tracking.selected && !expired && !busy && <CancellationAssistance
+        key={analysisId + tracking.selected} analysisId={analysisId} expire={failure} />}
       <fieldset className="review-sections" disabled={expired || !!busy}>
         {report && <RecommendationList report={report} reference={data.reference_date} ids={ids}
           choices={choices} setChoice={setChoice} dismissed={dismissed.map(item => item.recommendation_id)}
@@ -174,7 +186,7 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
       <SubscriptionList data={data} />
       <Diagnostics docs={review.documents} files={files} warnings={review.warnings} />
       {!expired && <TransactionCorrections key={analysisId} docs={review.documents} save={save} busy={!!busy} />}
-    </>}
+    </CancellationContext.Provider>}
     {review && <StatementEvidence docs={review.documents} files={files} />}
   </div>
 }

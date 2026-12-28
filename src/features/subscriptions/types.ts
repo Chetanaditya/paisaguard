@@ -83,6 +83,7 @@ export interface Plan extends Simulation {
 }
 
 export interface Insight {
+  estimated_renewal: string | null
   recommendation_id: string
   category: string
   subscription_ids: string[]
@@ -117,3 +118,34 @@ export interface Review {
 export type Choice = 'essential' | 'protected' | 'rarely_used' | 'undecided'
 export type Choices = Record<string, Choice>
 export type Upload = { file: File; hash: string }
+
+export type BillingChannel = 'unknown' | 'direct' | 'google_play' | 'apple' | 'third_party'
+export interface Assistance {
+  subscription_id: string
+  provider_id: string
+  display_name: string
+  current_observed_payment: string
+  billing_frequency: 'monthly' | 'quarterly' | 'annual'
+  normalized_monthly_expenditure: string
+  annualized_expenditure: string
+  potential_monthly_savings: string
+  potential_annual_savings: string
+  estimated_next_renewal?: string
+  billing_channel: BillingChannel
+  billing_channel_provenance: 'user_provided' | 'default'
+  supported_routes: BillingChannel[]
+  guidance: {
+    instructions: string[]
+    verification_status: 'verified' | 'support_only' | 'general'
+    last_verified?: string
+    official_help_url?: string
+    management_url?: string
+    support_may_be_required: boolean
+    considerations: string[]
+    alternatives: string[]
+  }
+  source_references: string[]
+  cancellation_request: string
+  warnings: string[]
+  disclaimer: string
+}

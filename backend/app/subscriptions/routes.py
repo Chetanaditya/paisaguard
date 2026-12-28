@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 
 from ..errors import ApiError
 from ..offers import validate_upload
+from .cancellation.models import Assistance, AssistanceRequest
+from .cancellation.service import assist
 from .insights import RecommendationResult
 from .models import Recalculate, Review, Selection
 from .preferences import RecommendationRequest
@@ -90,6 +92,15 @@ def simulate_selection(request: Request, body: Selection):
         return simulate(review.analysis.candidates, body.selected_ids)
     except ValueError:
         raise ApiError(422, "invalid_selection", "Unknown or ineligible subscription.") from None
+
+
+@router.post("/cancellation-assistance", response_model=Assistance, response_model_exclude_none=True)
+def cancellation_assistance(request: Request, body: AssistanceRequest):
+    """Preview cancellation steps and a draft message without taking action."""
+    _, session = request.app.state.subscription_service.session(request.cookies.get(COOKIE))
+    with session.lock:
+        review = session.get(body.analysis_id)
+    return assist(review, body)
 
 
 @router.post("/recommendations", response_model=RecommendationResult)

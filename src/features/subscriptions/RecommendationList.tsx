@@ -1,5 +1,6 @@
 import { CalendarDays, CopyCheck, Layers, PieChart, TrendingUp, BookmarkCheck } from 'lucide-react'
-import { displayDate, inr, merchant, protectedId, safeText } from './format'
+import { displayDate, inr, merchant, protectedId, renewalText, safeText } from './format'
+import { CancelAction } from './CancellationTracking'
 import type { Choice, Choices, Insight, Report } from './types'
 
 interface Options {
@@ -37,8 +38,11 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
     return <article key={item.recommendation_id}>
       <Icon aria-hidden size={21} className="mt-1 text-primary" />
       <div>
-        <h3>{safeText(item.title)}</h3>
-        <p>{safeText(item.explanation)}</p>
+        {item.category === 'upcoming_renewal' ? <>
+          <h3>{item.subscription_ids.map(merchant).join(', ')} renewal estimate</h3>
+          <p>{renewalText(item.estimated_renewal)}</p>
+          <p>{safeText(item.explanation)}</p>
+        </> : <><h3>{safeText(item.title)}</h3><p>{safeText(item.explanation)}</p></>}
         <p className="action">{safeText(item.recommended_action)}</p>
         {item.potential_one_time_recovery && <p>Possible one-time recovery · <strong>{inr(item.potential_one_time_recovery)}</strong></p>}
         {item.potential_annual_savings && <p>Potential annual savings · <strong>{inr(item.potential_annual_savings)}</strong></p>}
@@ -49,6 +53,7 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
           {alternatives.map(a => <div key={a.discontinue_id} className="check-line">
             Keep {a.keep_ids.map(merchant).join(' and ')} and discontinue {merchant(a.discontinue_id)}
             <p>Potential savings of <strong>{inr(a.potential_monthly_savings)} per month</strong> or {inr(a.potential_annual_savings)} per year</p>
+            <CancelAction id={a.discontinue_id} />
           </div>)}
         </details>}
         <details>
@@ -58,6 +63,8 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
           {item.subscription_ids.filter(id => ids.includes(id)).map(id =>
             <Preference key={id} {...{id, choices, setChoice}} />)}
         </details>
+        {!item.alternatives.length && item.category !== 'possible_duplicate' &&
+          item.subscription_ids.map(id => <CancelAction key={id} id={id} />)}
         <button className="link dismiss" type="button" onClick={() => dismiss(item)}
           aria-label={'Dismiss ' + safeText(item.title)}>Dismiss</button>
       </div>
