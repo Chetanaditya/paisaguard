@@ -19,33 +19,90 @@ type Navigation = {
 type Props = Navigation & { overview: FinancialOverview }
 
 const welcome = {
-  offers: ['Compare the real cost of offers, including EMIs and additional charges.',
-    'Two quotations, offer screenshots or financing documents.', 'Compare offers'],
-  bills: ['Check whether your invoice matches the charges you agreed to.',
-    'Your agreement or plan confirmation and the invoice you want to check.', 'Check a bill'],
-  subscriptions: ['Find recurring payments, price increases and potential savings.',
-    'Bank or card statements showing your recurring payments.', 'Review subscriptions'],
+  offers: {
+    description: 'See what an offer really costs once EMIs, fees and other charges are included.',
+    documents: 'Two quotations, offer screenshots or financing documents.',
+    action: 'Compare offers',
+  },
+  bills: {
+    description: 'Check whether an invoice matches the price and plan you agreed to.',
+    documents: 'Your agreement or plan confirmation and the invoice you want to check.',
+    action: 'Check a bill',
+  },
+  subscriptions: {
+    description: 'Find recurring payments, price increases and possible savings.',
+    documents: 'Bank or card statements showing your recurring payments.',
+    action: 'Review subscriptions',
+  },
+}
+
+function IllustrativeComparison() {
+  return <figure className="pg-offer-demo" aria-label="Illustrative comparison of two financing offers">
+    <figcaption>
+      <span className="pg-demo-kicker">Illustrative example</span>
+      <span className="pg-demo-title">Compare the total, not just the EMI</span>
+    </figcaption>
+    <div className="pg-demo-offers">
+      <div className="pg-demo-offer">
+        <div className="pg-demo-offer-head"><span>Offer A</span><strong>₹54,200</strong></div>
+        <div className="pg-demo-bar" aria-hidden="true"><i style={{ width: '100%' }}/></div>
+        <p>Total payable</p>
+      </div>
+      <div className="pg-demo-offer pg-demo-offer--lower">
+        <div className="pg-demo-offer-head"><span>Offer B</span><strong>₹48,600</strong></div>
+        <div className="pg-demo-bar" aria-hidden="true"><i style={{ width: '89.7%' }}/></div>
+        <p><span>Total payable</span><span className="pg-demo-best">₹5,600 lower</span></p>
+      </div>
+    </div>
+    <p className="pg-demo-note">Example figures only. Not based on your documents or offers.</p>
+  </figure>
 }
 
 export function DashboardWelcome({ services }: Navigation) {
+  function focusServices() {
+    const heading = document.getElementById('services-heading')
+    if (!heading) return
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    heading.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    heading.focus({ preventScroll: true })
+  }
+
   return <div className="pg-dashboard pg-welcome" data-testid="active-reviews-empty">
-    <header>
-      <h1>Where could you save money?</h1>
-      <p>Compare offers, check unexpected bills and understand recurring payments.</p>
-    </header>
-    <section aria-labelledby="services-heading">
-      <h2 id="services-heading">Start a review</h2>
-      <p>Upload documents as PDF, PNG, JPG or WEBP.</p>
+    <section className="pg-hero" aria-labelledby="welcome-heading">
+      <div className="pg-hero-copy">
+        <h1 id="welcome-heading">Every rupee deserves a second look.</h1>
+        <p className="pg-hero-lead">Compare offers, uncover unnecessary charges and take control of recurring expenses.</p>
+        <div className="pg-hero-actions">
+          <button type="button" className="pg-primary-action" data-testid="start-review-button" onClick={focusServices}>
+            Start a review <ArrowRight size={18} aria-hidden="true"/>
+          </button>
+          <p className="pg-hero-note">Use documents you already have. Reviews stay in this tab.</p>
+        </div>
+      </div>
+      <IllustrativeComparison/>
+    </section>
+    <section className="pg-services" aria-labelledby="services-heading">
+      <header className="pg-section-intro">
+        <h2 id="services-heading" tabIndex={-1}>Your financial clarity starts here.</h2>
+        <p>Choose one review to begin. Upload documents as PDF, PNG, JPG or WEBP.</p>
+      </header>
       <div className="pg-highlights">
         {services.map(({ id, title, icon: Icon }) => {
-          const [description, documents, action] = welcome[id]
-          return <article key={id} data-testid={`service-card-${id}`}>
-            <Icon className="pg-icon" size={23} aria-hidden/>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <p className="pg-document">{documents}</p>
+          const { description, documents, action } = welcome[id]
+          return <article className="pg-service-card" data-service={id} key={id} data-testid={`service-card-${id}`}>
+            <div className="pg-service-visual" aria-hidden="true">
+              <span className="pg-service-icon"><Icon size={22}/></span>
+              <span className="pg-service-motif">
+                {id === 'offers' ? <><i/><i/></> : id === 'bills' ? <><i/><i/><i/></> : <><i/><i/><i/></>}
+              </span>
+            </div>
+            <div className="pg-service-copy">
+              <h3>{title}</h3>
+              <p>{description}</p>
+              <p className="pg-document">{documents}</p>
+            </div>
             <DashboardLink selection={{target:{service:id,section:'review-start'}}} origin={'welcome-' + id}>
-              {action} <ArrowRight size={16} aria-hidden/>
+              {action} <ArrowRight size={16} aria-hidden="true"/>
             </DashboardLink>
           </article>
         })}
@@ -185,8 +242,8 @@ function Directory({ overview, services, hrefFor }: Props) {
 export function Dashboard(props: Props & { expanded: boolean; setExpanded: (value: boolean) => void }) {
   const { overview, expanded, setExpanded } = props
   const sub = overview.reviews.find(r => r.service === 'subscriptions')!
-  return <section className="pg-dashboard tabular-nums" aria-labelledby="active-reviews-heading">
-    <header>
+  return <section className="pg-dashboard pg-overview tabular-nums" aria-labelledby="active-reviews-heading">
+    <header className="pg-overview-header">
       <h1 id="active-reviews-heading">Your financial overview</h1>
       <p>Based on the reviews in this session.</p>
     </header>

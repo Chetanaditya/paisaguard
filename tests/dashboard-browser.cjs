@@ -32,9 +32,12 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
     if (stage === 'empty') {
       await page.getByTestId('active-reviews-empty').waitFor()
       assert.equal(await page.locator('[data-testid^="service-card-"]').count(), 3)
-      await page.getByRole('heading', { name: 'Where could you save money?' }).waitFor()
-      await has(dashboard, 'PDF, PNG, JPG or WEBP', 'Two quotations', 'agreement or plan confirmation',
-        'Bank or card statements')
+      await page.getByRole('heading', { name: 'Every rupee deserves a second look.' }).waitFor()
+      await page.getByRole('heading', { name: 'Your financial clarity starts here.' }).waitFor()
+      await page.getByRole('button', { name: 'Start a review' }).waitFor()
+      await has(dashboard, 'Compare offers, uncover unnecessary charges and take control of recurring expenses.',
+        'Illustrative example', 'Not based on your documents', 'PDF, PNG, JPG or WEBP', 'Two quotations',
+        'agreement or plan confirmation', 'Bank or card statements')
       for (const [label, route] of [['Compare offers', 'offers'], ['Check a bill', 'bills'],
         ['Review subscriptions', 'subscriptions']]) {
         assert.equal(await dashboard.getByRole('link', { name: label }).getAttribute('href'), '#/' + route)
@@ -145,7 +148,7 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
     await p.getByRole('button',{name:'Clear bill review',exact:true}).click()
     await p.getByRole('dialog').getByRole('button',{name:'Clear',exact:true}).click()
     await p.goBack()
-    await p.getByRole('heading',{name:'Where could you save money?'}).and(p.locator(':focus')).waitFor()
+    await p.getByRole('heading',{name:'Every rupee deserves a second look.'}).and(p.locator(':focus')).waitFor()
     await p.goForward()
     await p.getByText('That finding is no longer available here.',{exact:false}).waitFor()
     assert.equal(await p.locator('#bill-tax-heading').count(),0)

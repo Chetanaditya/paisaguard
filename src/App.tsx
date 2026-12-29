@@ -15,7 +15,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   FileText,
   Info,
@@ -240,20 +239,14 @@ function TopBar({
           <p className="text-sm font-semibold text-primary">{titleFor(route)}</p>
           <p className="text-xs text-muted">PaisaGuard</p>
         </div>
-        {backendStatus === 'connected' ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-xs font-medium text-success">
-            <Check size={14} aria-hidden="true" />
-            Backend connected
-          </span>
-        ) : backendStatus === 'unavailable' ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted">
+        {backendStatus === 'unavailable' && (
+          <span
+            role="status"
+            title="New analysis is temporarily unavailable. You can still view existing reviews in this tab."
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted"
+          >
             <WifiOff size={14} aria-hidden="true" />
-            Backend unavailable
-          </span>
-        ) : (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted">
-            <Clock size={14} aria-hidden="true" />
-            Checking backend…
+            Service unavailable
           </span>
         )}
       </div>
