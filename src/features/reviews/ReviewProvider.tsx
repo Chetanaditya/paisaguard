@@ -1,5 +1,6 @@
 import { createContext, useContext, useReducer, type Dispatch, type ReactNode } from 'react'
 import { initialReviews, reviewReducer, type ReviewAction, type Reviews, type Service } from './reviewState'
+import { explanationRequest } from '../explanations/api'
 
 const Context = createContext<{ state: Reviews; dispatch: Dispatch<ReviewAction> } | null>(null)
 
@@ -13,7 +14,19 @@ export function useReviews() {
   if (!context) throw new Error('Missing ReviewProvider')
   const { state, dispatch } = context
   function clear(service: Service | 'all') {
+    const revisions = {
+      offers: state.offers.result?.explanation_id,
+      bills: state.bills.result?.explanation_id,
+      subscriptions: state.subscriptions.result?.analysis_id,
+    }
     dispatch({ type: 'clear', service, fresh: initialReviews() })
+    const services: Service[] = service === 'all' ? ['offers', 'bills', 'subscriptions'] : [service]
+    for (const key of services) {
+      const revision = revisions[key]
+      if (revision) void explanationRequest(key, revision, 'clear', new AbortController()).catch(() => {
+        // The local review is already cleared. Unreachable server entries expire on their own.
+      })
+    }
   }
   return { state, clear }
 }

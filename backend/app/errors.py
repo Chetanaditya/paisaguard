@@ -103,11 +103,12 @@ class SarvamError(ApiError):
         return cls(502, "sarvam_upstream_error", message)
 
     @classmethod
-    def invalid_response(cls) -> "SarvamError":
+    def invalid_response(cls, *, reason: str | None = None) -> "SarvamError":
         return cls(
             502,
             "sarvam_invalid_response",
             "The upstream AI service returned a response that could not be understood.",
+            details={"reason": reason} if reason else None,
         )
 
 

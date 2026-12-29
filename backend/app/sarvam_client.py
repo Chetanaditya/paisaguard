@@ -27,6 +27,8 @@ never prompts, document content, or credentials.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import json
 import logging
@@ -122,6 +124,44 @@ class SarvamGateway:
         if self._client is None:
             self._client = build_sdk_client(self._settings)
         return self._client
+
+    def translate_explanation(self, text: str, language: str) -> str:
+        if not self.configured:
+            raise SarvamError.not_configured()
+        response = self._doc_call(
+            lambda: self._sdk().text.translate(
+                input=text, source_language_code="en-IN", target_language_code=language,
+                model="mayura:v1", mode="formal", numerals_format="international",
+                request_options={"max_retries": 0, "timeout_in_seconds": min(12, self._settings.sarvam_timeout_s)},
+            )
+        )
+        translated = getattr(response, "translated_text", None)
+        if not isinstance(translated, str):
+            raise SarvamError.invalid_response(reason="missing_translated_text")
+        return translated
+
+    def speak_explanation(self, text: str, language: str) -> bytes:
+        if not self.configured:
+            raise SarvamError.not_configured()
+        response = self._doc_call(
+            lambda: self._sdk().text_to_speech.convert(
+                text=text, language_code=language, model="bulbul:v3",
+                speaker={"en-IN": "ishita", "hi-IN": "priya", "te-IN": "neha"}[language],
+                output_audio_codec="mp3",
+                request_options={"max_retries": 0, "timeout_in_seconds": min(15, self._settings.sarvam_timeout_s)},
+            )
+        )
+        clips = getattr(response, "audios", None)
+        if (not isinstance(clips, list) or len(clips) != 1 or not isinstance(clips[0], str)
+                or not 0 < len(clips[0]) <= 1_400_000):
+            raise SarvamError.invalid_response()
+        try:
+            audio = base64.b64decode(clips[0], validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise SarvamError.invalid_response() from exc
+        if len(audio) < 4 or not (audio.startswith(b"ID3") or audio[0] == 0xff and audio[1] & 0xe0 == 0xe0):
+            raise SarvamError.invalid_response()
+        return audio
 
     # ---------------- LLM ----------------
 

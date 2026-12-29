@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useReview, useReviews } from './features/reviews/ReviewProvider'
 import { ClearReview } from './features/reviews/ReviewControls'
+import { ExplanationPanel } from './features/explanations/ExplanationPanel'
 import { buildFinancialOverview } from './features/dashboard/financialOverview'
 import { Dashboard, DashboardWelcome } from './features/dashboard/Dashboard'
 import { OverviewLink, reviewReferenceDate, serviceHref as hrefFor, useDashboardNavigation, type Route as RouteId } from './features/dashboard/reviewNavigation'
@@ -676,6 +677,7 @@ function OfferPage({ service }: { service: Service }) {
     update({ busy: 'edit', error: '' })
     try {
       const response = await recalculateOffers({
+        explanation_id: result?.explanation_id,
         offer_a: corrections.a,
         offer_b: corrections.b,
         reference_cash_price: referencePrice.trim() || null,
@@ -846,6 +848,9 @@ function OfferPage({ service }: { service: Service }) {
               </ul>
             )}
           </section>
+
+          <ExplanationPanel key={`${result.explanation_id}:${recalculating}`}
+            service="offers" revision={result.explanation_id} suspended={recalculating} />
 
           <section aria-labelledby="offer-table-heading" className={cardClass}>
             <h2 id="offer-table-heading" className="text-lg font-semibold text-foreground">
@@ -1453,6 +1458,7 @@ function BillPage({ service }: { service: Service }) {
     update({ busy: 'edit', error: '' })
     try {
       const response = await recalculateBill({
+        explanation_id: result?.explanation_id,
         agreement: corrections.agreement,
         invoice: corrections.invoice,
         source_evidence_a: original?.agreement_evidence ?? null,
@@ -1613,6 +1619,9 @@ function BillPage({ service }: { service: Service }) {
               </ul>
             )}
           </section>
+
+          <ExplanationPanel key={`${result.explanation_id}:${recalculating}`}
+            service="bills" revision={result.explanation_id} suspended={recalculating} />
 
           <section aria-labelledby="bill-charges-heading" className={cardClass}>
             <h2 id="bill-charges-heading" className="text-lg font-semibold text-foreground">

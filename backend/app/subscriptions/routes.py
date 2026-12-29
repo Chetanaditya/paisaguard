@@ -2,11 +2,15 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from time import monotonic
+from typing import Annotated
 
-from fastapi import APIRouter, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
 from ..errors import ApiError
+from ..explanation_source import subscription_source
+from ..explanations import Action, Explanations, NO_STORE, Revision, read_action, respond, unavailable
 from ..offers import validate_upload
 from .cancellation.models import Assistance, AssistanceRequest
 from .cancellation.service import assist
@@ -79,7 +83,32 @@ def recalculate(request: Request, body: Recalculate):
     """Supply statements in response order. Preserve evidence, row order and original narration."""
     _, session = request.app.state.subscription_service.session(request.cookies.get(COOKIE))
     with session.lock:
-        return session.recalculate(body)
+        result = session.recalculate(body)
+        if body.analysis_id in session.reviews:
+            request.app.state.explanations.invalidate(session.explanation_revisions.get(body.analysis_id))
+            session.explanation_revisions[body.analysis_id] = None
+        return result
+
+
+@router.post("/explanation")
+def subscription_explanation(request: Request, response: Response,
+                             action: Annotated[Action, Depends(read_action)]):
+    _, session = request.app.state.subscription_service.session(request.cookies.get(COOKIE))
+    service: Explanations = request.app.state.explanations
+    with session.lock:
+        review = session.get(action.revision)
+        if action.operation == "clear":
+            service.invalidate(session.explanation_revisions.get(action.revision))
+            session.explanation_revisions[action.revision] = None
+            return Response(status_code=204, headers=NO_STORE)
+        if not review.complete or not review.analysis:
+            raise unavailable()
+        if action.revision not in session.explanation_revisions:
+            session.explanation_revisions[action.revision] = Revision(subscription_source(review), monotonic() + TTL)
+        revision = session.explanation_revisions[action.revision]
+        if revision is None:
+            raise unavailable()
+    return respond(service, revision, action, response)
 
 
 @router.post("/simulate", response_model=SavingsSimulation)

@@ -16,6 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import Settings, get_settings
 from .errors import register_error_handlers
+from .explanations import Explanations
+from .explanations import router as explanations_router
 from .bills import BillAnalysisService
 from .bills import router as bills_router
 from .offers import OfferAnalysisService
@@ -48,6 +50,7 @@ def create_app(settings: Settings | None = None, gateway: SarvamGateway | None =
     app.state.settings = settings
     # Constructing the gateway does not construct the SDK client or call out.
     app.state.sarvam_gateway = gateway or SarvamGateway(settings)
+    app.state.explanations = Explanations(app.state.sarvam_gateway)
     app.state.offer_service = OfferAnalysisService(app.state.sarvam_gateway, settings)
     app.state.bill_service = BillAnalysisService(app.state.sarvam_gateway, settings)
     app.state.subscription_service = SubscriptionService(app.state.sarvam_gateway)
@@ -63,6 +66,7 @@ def create_app(settings: Settings | None = None, gateway: SarvamGateway | None =
     app.include_router(offers_router)
     app.include_router(bills_router)
     app.include_router(subscriptions_router)
+    app.include_router(explanations_router)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
