@@ -7,6 +7,7 @@ be printed, logged, or serialised by accident.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -37,11 +38,23 @@ class Settings(BaseModel):
     docai_poll_max_attempts: Annotated[int, Field(ge=1, le=120)] = 12
     llm_max_tokens_default: Annotated[int, Field(ge=64, le=4096)] = 512
     max_upload_bytes: Annotated[int, Field(ge=1024, le=52_428_800)] = 10 * 1024 * 1024
+    max_request_bytes: Annotated[int, Field(ge=1024, le=67_108_864)] = 32 * 1024 * 1024
     max_evidence_chars: Annotated[int, Field(ge=1000, le=100_000)] = 12_000
-    cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    paid_budget_total_calls: Annotated[int, Field(ge=0, le=100_000)] = 100
+    paid_budget_window_calls: Annotated[int, Field(ge=0, le=10_000)] = 30
+    paid_budget_window_seconds: Annotated[float, Field(gt=0, le=3600)] = 60.0
+    paid_max_concurrency: Annotated[int, Field(ge=1, le=32)] = 2
+    rate_limit_max_requests: Annotated[int, Field(ge=1, le=100_000)] = 60
+    rate_limit_window_seconds: Annotated[float, Field(gt=0, le=3600)] = 60.0
+    trusted_proxy_cidrs: list[str] = Field(
+        default_factory=lambda: ["127.0.0.1/32", "::1/128"]
     )
     app_env: str = "development"
+    cors_origins: list[str] = Field(
+        default_factory=lambda data: [] if data["app_env"] == "production" else [
+            "http://localhost:5173", "http://127.0.0.1:5173",
+        ]
+    )
     log_level: str = "INFO"
 
     @field_validator("cors_origins", mode="before")
@@ -51,10 +64,24 @@ class Settings(BaseModel):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
+    @field_validator("trusted_proxy_cidrs", mode="before")
+    @classmethod
+    def _split_trusted_proxies(cls, value: object) -> object:
+        if isinstance(value, str):
+            value = [entry.strip() for entry in value.split(",") if entry.strip()]
+        if isinstance(value, list):
+            for entry in value:
+                ipaddress.ip_network(str(entry), strict=False)
+        return value
+
     @property
     def sarvam_configured(self) -> bool:
         """True when a key is present. Never exposes the key itself."""
         return bool(self.sarvam_api_key.get_secret_value())
+
+    @property
+    def production(self) -> bool:
+        return self.app_env == "production"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -75,9 +102,25 @@ class Settings(BaseModel):
             values["llm_max_tokens_default"] = int(env["LLM_MAX_TOKENS_DEFAULT"])
         if env.get("MAX_UPLOAD_BYTES"):
             values["max_upload_bytes"] = int(env["MAX_UPLOAD_BYTES"])
+        if env.get("MAX_REQUEST_BYTES"):
+            values["max_request_bytes"] = int(env["MAX_REQUEST_BYTES"])
         if env.get("MAX_EVIDENCE_CHARS"):
             values["max_evidence_chars"] = int(env["MAX_EVIDENCE_CHARS"])
-        if env.get("CORS_ORIGINS"):
+        if env.get("PAID_BUDGET_TOTAL_CALLS"):
+            values["paid_budget_total_calls"] = int(env["PAID_BUDGET_TOTAL_CALLS"])
+        if env.get("PAID_BUDGET_WINDOW_CALLS"):
+            values["paid_budget_window_calls"] = int(env["PAID_BUDGET_WINDOW_CALLS"])
+        if env.get("PAID_BUDGET_WINDOW_SECONDS"):
+            values["paid_budget_window_seconds"] = float(env["PAID_BUDGET_WINDOW_SECONDS"])
+        if env.get("PAID_MAX_CONCURRENCY"):
+            values["paid_max_concurrency"] = int(env["PAID_MAX_CONCURRENCY"])
+        if env.get("RATE_LIMIT_MAX_REQUESTS"):
+            values["rate_limit_max_requests"] = int(env["RATE_LIMIT_MAX_REQUESTS"])
+        if env.get("RATE_LIMIT_WINDOW_SECONDS"):
+            values["rate_limit_window_seconds"] = float(env["RATE_LIMIT_WINDOW_SECONDS"])
+        if "TRUSTED_PROXY_CIDRS" in env:
+            values["trusted_proxy_cidrs"] = env["TRUSTED_PROXY_CIDRS"]
+        if "CORS_ORIGINS" in env:
             values["cors_origins"] = env["CORS_ORIGINS"]
         if env.get("APP_ENV"):
             values["app_env"] = env["APP_ENV"]

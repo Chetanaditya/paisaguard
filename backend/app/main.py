@@ -13,11 +13,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
-from .config import Settings, get_settings
+from .config import REPO_ROOT, Settings, get_settings
 from .errors import register_error_handlers
 from .explanations import Explanations
 from .explanations import router as explanations_router
+from .limits import PublicDemoMiddleware
 from .bills import BillAnalysisService
 from .bills import router as bills_router
 from .offers import OfferAnalysisService
@@ -26,6 +29,8 @@ from .sarvam_client import SarvamGateway
 from .schemas import HealthResponse
 from .subscriptions.routes import router as subscriptions_router
 from .subscriptions.service import SubscriptionService
+
+FRONTEND_DIST = REPO_ROOT / "dist"
 
 
 def create_app(settings: Settings | None = None, gateway: SarvamGateway | None = None) -> FastAPI:
@@ -55,6 +60,7 @@ def create_app(settings: Settings | None = None, gateway: SarvamGateway | None =
     app.state.bill_service = BillAnalysisService(app.state.sarvam_gateway, settings)
     app.state.subscription_service = SubscriptionService(app.state.sarvam_gateway)
 
+    app.add_middleware(PublicDemoMiddleware, settings=settings)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -77,6 +83,20 @@ def create_app(settings: Settings | None = None, gateway: SarvamGateway | None =
             environment=settings.app_env,
             sarvam_configured=settings.sarvam_configured,
         )
+
+    if settings.production:
+        index = FRONTEND_DIST / "index.html"
+        assets = FRONTEND_DIST / "assets"
+        if not index.is_file() or not assets.is_dir():
+            raise RuntimeError("Compiled frontend is missing. Run npm run build before starting production.")
+
+        # Hash navigation only needs the entry document. API paths keep their normal routing.
+        @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
+        @app.api_route("/index.html", methods=["GET", "HEAD"], include_in_schema=False)
+        def frontend() -> FileResponse:
+            return FileResponse(index, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+        app.mount("/assets", StaticFiles(directory=assets), name="frontend-assets")
 
     return app
 

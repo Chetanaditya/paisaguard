@@ -1,9 +1,8 @@
 /**
  * Minimal backend API client.
  *
- * The backend URL comes from VITE_API_URL (see .env.example) and defaults
- * to the local FastAPI dev server. No credentials of any kind live in the
- * frontend — the Sarvam API key exists only on the backend.
+ * Production requests are same-origin. VITE_API_URL can override the
+ * local FastAPI address during Vite development.
  */
 
 export interface HealthResponse {
@@ -15,13 +14,11 @@ export interface HealthResponse {
 
 export type BackendStatus = 'checking' | 'connected' | 'unavailable'
 
-const DEFAULT_BASE_URL = window.location.hostname === 'localhost'
-  ? 'http://localhost:8000'
-  : 'http://127.0.0.1:8000'
-
-export const API_BASE_URL = (
-  (import.meta.env.VITE_API_URL as string | undefined)?.trim() || DEFAULT_BASE_URL
-).replace(/\/+$/, '')
+export const API_BASE_URL = import.meta.env.DEV
+  ? (import.meta.env.VITE_API_URL?.trim() ||
+      (window.location.hostname === 'localhost' ? 'http://localhost:8000' : 'http://127.0.0.1:8000')
+    ).replace(/\/+$/, '')
+  : ''
 
 /**
  * Fetch the backend health endpoint once, with a hard timeout.

@@ -41,6 +41,7 @@ from urllib.parse import unquote, urlparse
 
 from .config import Settings
 from .errors import ApiError, SarvamError
+from .limits import PaidOperationGuard
 from .schemas import (
     DocumentJobResponse,
     DocumentStatusResponse,
@@ -115,6 +116,7 @@ class SarvamGateway:
         self._client = client
         self._sleep = sleep
         self._monotonic = monotonic
+        self._guard = PaidOperationGuard(settings)
 
     @property
     def configured(self) -> bool:
@@ -128,13 +130,14 @@ class SarvamGateway:
     def translate_explanation(self, text: str, language: str) -> str:
         if not self.configured:
             raise SarvamError.not_configured()
-        response = self._doc_call(
-            lambda: self._sdk().text.translate(
-                input=text, source_language_code="en-IN", target_language_code=language,
-                model="mayura:v1", mode="formal", numerals_format="international",
-                request_options={"max_retries": 0, "timeout_in_seconds": min(12, self._settings.sarvam_timeout_s)},
+        with self._guard.paid("translate"):
+            response = self._doc_call(
+                lambda: self._sdk().text.translate(
+                    input=text, source_language_code="en-IN", target_language_code=language,
+                    model="mayura:v1", mode="formal", numerals_format="international",
+                    request_options={"max_retries": 0, "timeout_in_seconds": min(12, self._settings.sarvam_timeout_s)},
+                )
             )
-        )
         translated = getattr(response, "translated_text", None)
         if not isinstance(translated, str):
             raise SarvamError.invalid_response(reason="missing_translated_text")
@@ -143,14 +146,15 @@ class SarvamGateway:
     def speak_explanation(self, text: str, language: str) -> bytes:
         if not self.configured:
             raise SarvamError.not_configured()
-        response = self._doc_call(
-            lambda: self._sdk().text_to_speech.convert(
-                text=text, language_code=language, model="bulbul:v3",
-                speaker={"en-IN": "ishita", "hi-IN": "priya", "te-IN": "neha"}[language],
-                output_audio_codec="mp3",
-                request_options={"max_retries": 0, "timeout_in_seconds": min(15, self._settings.sarvam_timeout_s)},
+        with self._guard.paid("tts"):
+            response = self._doc_call(
+                lambda: self._sdk().text_to_speech.convert(
+                    text=text, language_code=language, model="bulbul:v3",
+                    speaker={"en-IN": "ishita", "hi-IN": "priya", "te-IN": "neha"}[language],
+                    output_audio_codec="mp3",
+                    request_options={"max_retries": 0, "timeout_in_seconds": min(15, self._settings.sarvam_timeout_s)},
+                )
             )
-        )
         clips = getattr(response, "audios", None)
         if (not isinstance(clips, list) or len(clips) != 1 or not isinstance(clips[0], str)
                 or not 0 < len(clips[0]) <= 1_400_000):
@@ -168,14 +172,15 @@ class SarvamGateway:
     def _chat_content(self, messages: list[dict[str, str]], *, max_tokens: int,
                       no_retry: bool = False) -> str:
         try:
-            response = self._sdk().chat.completions(
-                messages=messages,
-                model=self._settings.sarvam_llm_model,
-                temperature=0,
-                max_tokens=max_tokens,
-                response_format={"type": "json_object"},
-                **({"request_options": {"max_retries": 0}} if no_retry else {}),
-            )
+            with self._guard.paid("llm"):
+                response = self._sdk().chat.completions(
+                    messages=messages,
+                    model=self._settings.sarvam_llm_model,
+                    temperature=0,
+                    max_tokens=max_tokens,
+                    response_format={"type": "json_object"},
+                    request_options={"max_retries": 0},
+                )
         except ApiError:
             raise
         except Exception as exc:  # noqa: BLE001 - mapped below, never retried
@@ -331,7 +336,8 @@ class SarvamGateway:
             filename,
             len(data),
         )
-        return self._job_response(self._doc_call(method, **kwargs))
+        with self._guard.paid("docai_submit"):
+            return self._job_response(self._doc_call(method, **kwargs))
 
     def submit_parse_document(
         self,
@@ -350,7 +356,7 @@ class SarvamGateway:
             data,
             filename,
             output_format=output_format,
-            request_options={"max_retries": 0} if no_retry else None,
+            request_options={"max_retries": 0},
             language=language,
             content_type=content_type,
             idempotency_key=idempotency_key,
@@ -374,6 +380,7 @@ class SarvamGateway:
             data,
             filename,
             output_format=output_format,
+            request_options={"max_retries": 0},
             language=language,
             schema=schema_json,
             mode=mode,

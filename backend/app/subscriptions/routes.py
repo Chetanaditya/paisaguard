@@ -74,7 +74,7 @@ def analyze_uploads(
             "error": {"code": exc.code, "message": exc.message, "details": exc.details}
         })
     response.set_cookie(COOKIE, token, max_age=TTL, httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https", path="/api/subscriptions")
+                        secure=settings.production or request.url.scheme == "https", path="/api/subscriptions")
     return result
 
 
