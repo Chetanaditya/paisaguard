@@ -133,13 +133,13 @@ async def api_error_handler(_request: Request, exc: ApiError) -> JSONResponse:
     )
 
 
-async def validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     return JSONResponse(
         status_code=422,
         content=_envelope(
             "validation_error",
             "The request did not pass validation.",
-            {"errors": _jsonable(exc.errors())},
+            None if request.app.state.settings.production else {"errors": _jsonable(exc.errors())},
         ),
     )
 

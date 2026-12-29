@@ -44,9 +44,12 @@ async def read_action(request: Request) -> Action:
             raise ApiError(413, "invalid_explanation_request", "Explanation request is too large.")
         body.extend(chunk)
     try:
-        return Action.model_validate_json(body)
+        action = Action.model_validate_json(body)
     except ValidationError:
         raise ApiError(422, "invalid_explanation_request", "Invalid explanation request.") from None
+    if request.app.state.settings.production and action.language == "hi-IN" and action.operation != "clear":
+        raise ApiError(422, "explanation_language_unavailable", "Explanations and audio are available in English and Telugu.")
+    return action
 
 
 @dataclass(eq=False)

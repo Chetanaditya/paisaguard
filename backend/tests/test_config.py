@@ -7,6 +7,7 @@ from backend.app.config import Settings, get_settings
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in (
+        "APP_ENV",
         "SARVAM_LLM_MODEL",
         "SARVAM_TIMEOUT_S",
         "CORS_ORIGINS",
@@ -47,6 +48,17 @@ def test_api_key_is_secret_and_never_rendered() -> None:
     assert "super-secret-test-value" not in str(settings)
     assert settings.sarvam_configured is True
     assert Settings().sarvam_configured is False
+
+
+def test_production_defaults_to_same_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    settings = Settings.from_env()
+    assert settings.production
+    assert settings.cors_origins == []
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://example.test")
+    assert Settings.from_env().cors_origins == ["https://example.test"]
 
 
 def test_invalid_timeout_rejected() -> None:

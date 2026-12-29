@@ -1,0 +1,30 @@
+# Allow only inputs copied by the Dockerfile.
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.ts
+!tsconfig*.json
+!src/
+!src/**
+!backend/
+!backend/requirements.txt
+!backend/__init__.py
+!backend/app/
+!backend/app/**
+
+# Local secrets and artifacts are excluded even inside input directories.
+**/.env*
+**/.git
+**/.npmrc
+**/.pypirc
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/.venv
+**/venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/uploads
