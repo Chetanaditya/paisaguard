@@ -91,8 +91,7 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
     await page.keyboard.press('Enter')
     await page.locator('#bill-findings-heading:focus').waitFor()
     await page.goBack()
-    await dashboard.waitFor()
-    assert.ok(await link.evaluate(node => document.activeElement === node))
+    await link.and(page.locator(':focus')).waitFor()
     await page.goForward()
     await page.locator('#bill-findings-heading:focus').waitFor()
     await page.goBack()
@@ -101,7 +100,7 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
   return { verify, keyboardAndLayout, dashboard }
 }
 
-module.exports.isolated = async function isolated({page,submit,upload,has,path,shots}) {
+module.exports.isolated = async function isolated({page,submit,upload,has,path,shots,addBillFiles}) {
   const { execFileSync } = require('node:child_process')
   const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'
   const responses = JSON.parse(execFileSync(python, ['tests/dashboard_responses.py'], {encoding:'utf8'}))
@@ -117,9 +116,8 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
   })
   const open = route => p.evaluate(route => { location.hash = '#/' + route },route)
   async function bill() {
-    for (const file of ['b_discrepancy_agreement','b_discrepancy_invoice'])
-      await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
-    await submit(p,'Analyze Bill','analyze')
+    await addBillFiles(p)
+    await submit(p,'Check my bill','analyze')
     await open('')
   }
   async function clear(label, remaining = false) {
@@ -210,17 +208,16 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
     await open('offers')
     for (const file of ['a_smartphone_quotation','b_smartphone_quotation'])
       await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
-    await submit(p,'Compare Offers','analyze')
+    await submit(p,'Compare my offers','analyze')
     await open('')
     await dash.verify('offer-and-subscription',['₹1,199.00','₹2,215.00'])
     assert.equal(await dash.dashboard.locator('.pg-highlights article').count(),2)
     await open('bills')
     status = 503
     result = {detail:'Synthetic request failure'}
-    for (const file of ['b_discrepancy_agreement','b_discrepancy_invoice'])
-      await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
+    await addBillFiles(p)
     const rejected = p.waitForResponse(response => response.url().endsWith('/bills/analyze') && response.status() === 503)
-    await p.getByRole('button',{name:'Analyze Bill',exact:true}).click()
+    await p.getByRole('button',{name:'Check my bill',exact:true}).click()
     await rejected
     await open('')
     await p.getByText('Unable to finish the last update').waitFor()

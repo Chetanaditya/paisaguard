@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 
 // Exercise all three services in a single tab against the isolated QA server.
-module.exports = async function reviewNavigation({page,button,submit,upload,has,path,shots,counts},width) {
+module.exports = async function reviewNavigation({page,button,submit,upload,has,path,shots,counts,addBillFiles},width) {
   const p = await page('',width)
   const errors = []
   p.on('pageerror', e=>errors.push(e.message))
@@ -16,7 +16,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
   p.on('request',r=>{
     if (r.method()==='POST' && r.url().endsWith('/analyze')) paid.push(new URL(r.url()).pathname)
   })
-  const markers = {offers:'Offer Intelligence', bills:'Bill Intelligence',subscriptions:'Subscription Intelligence','':'Your financial overview'}
+    const markers = {offers:'Know the real cost before you commit.', bills:'Make sure your bill matches what you agreed.',subscriptions:/^(See where your money goes every month\.|Your recurring payments)$/,'':'Your financial overview'}
   const go = async route=>{
     await p.evaluate(r=>location.hash='#/'+r,route)
     await body.getByRole('heading',{name:markers[route],exact:true}).first().waitFor()
@@ -53,7 +53,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     const release = await hold('**/offers/analyze')
     const offerResponse = p.waitForResponse(r=>r.url().endsWith('/offers/analyze') && r.request().method()==='POST')
     const pending=p.waitForRequest('**/offers/analyze')
-    await btn('Compare Offers').click()
+    await btn('Compare my offers').click()
     await pending
     await go('')
     await dash.verify('pending',['Analysis in progress'])
@@ -66,8 +66,8 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     await dash.verify('offer',['₹32,498.00','₹31,299.00','₹1,199.00'])
     assert.equal(await dash.dashboard.getByRole('heading',{name:'Bill amount in question'}).count(),0)
     await go('bills')
-    await pair(['b_discrepancy_agreement','b_discrepancy_invoice'])
-    const bill=await submit(p,'Analyze Bill','analyze')
+    await addBillFiles(p)
+    const bill=await submit(p,'Check my bill','analyze')
     assert.deepEqual([bill.summary.actual_billed_amount,bill.summary.expected_payable_amount,
       bill.summary.potentially_disputed_amount,bill.summary.confirmed_arithmetic_overcharge],
       ['1354.64','942.82','411.82','0.00'])
@@ -135,7 +135,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     await p.getByText('Customize your savings plan').click()
     const netflix=p.locator('.manual').filter({hasText:'Netflix'}).locator('input')
     await netflix.check()
-    await has(p.locator('details .savings-figures'),'₹1,097.00')
+    await has(p.locator('.simulation-result .savings-comparison'),'₹1,097.00')
     for(const name of ['Canva Pro','Amazon Prime']) {
       await p.locator('.plan-output').getByText('Help me cancel '+name).click()
       await p.getByLabel('Your cancellation status').selectOption('completed')
@@ -160,7 +160,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     assert.equal(await pref('Gym Membership').inputValue(),'protected')
     await p.getByText('Customize your savings plan').click()
     assert.ok(await netflix.isChecked())
-    await has(p.locator('details .savings-figures'),'₹1,097.00','₹13,164.00')
+    await has(p.locator('.simulation-result .savings-comparison'),'₹1,097.00','₹13,164.00')
     await btn('Undo status for Amazon Prime').click()
     await has(reports,'₹599.00')
     await go('')
@@ -208,7 +208,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     await has(reports,'₹499.00')
     await clear('Start a new review')
     assert.equal(await reports.count(),0)
-    await btn('Analyse Subscriptions').waitFor()
+    await btn('Review recurring payments').waitFor()
     await go('')
     await dash.verify('subscription-cleared',['₹2,399.00','₹293.82'])
     assert.equal(await dashboard.getByRole('heading',{name:'Subscription spending',exact:true}).count(),0)
@@ -228,7 +228,7 @@ module.exports = async function reviewNavigation({page,button,submit,upload,has,
     await pendingUpload
     await p.getByTestId('active-reviews-empty').waitFor()
     await dash.verify('empty')
-    for(const [route,label] of [['offers','Compare Offers'],['bills','Analyze Bill'],['subscriptions','Analyse Subscriptions']]){
+    for(const [route,label] of [['offers','Compare my offers'],['bills','Check my bill'],['subscriptions','Review recurring payments']]){
       await go(route)
       assert.ok(await btn(label).isDisabled())
     }

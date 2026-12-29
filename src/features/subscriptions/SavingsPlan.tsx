@@ -17,17 +17,21 @@ function monthlyReduction(value: Simulation) {
 function SavingsFigures({ value, reduction, disclaimer = true }: {
   value: Simulation; reduction: string | null; disclaimer?: boolean
 }) {
-  return <div className="savings-figures">
-    <p>Potential annual savings</p><strong>{inr(value.potential_annual_savings)}</strong>
-    <dl>
+  return <div className="savings-comparison">
+    <dl className="potential-savings">
+      <div><dt>Potential annual savings</dt><dd>{inr(value.potential_annual_savings)}</dd></div>
       <div><dt>Potential monthly savings</dt><dd>{inr(value.potential_monthly_savings)}</dd></div>
-      <div><dt>Current monthly spend</dt><dd>{inr(value.existing_monthly)}</dd></div>
-      <div><dt>Revised monthly spend</dt><dd>{inr(value.revised_monthly)}</dd></div>
-      <div><dt>Current annual projection</dt><dd>{inr(value.existing_annual)}</dd></div>
-      <div><dt>Revised annual projection</dt><dd>{inr(value.revised_annual)}</dd></div>
-      <div><dt>Projected spending reduction</dt><dd>{reduction == null ? 'Unavailable' : reduction + '%'}</dd></div>
     </dl>
-    {disclaimer && <p>These are estimated savings. PaisaGuard does not cancel subscriptions.</p>}
+    <table className="spend-comparison">
+      <caption className="sr-only">Estimated spending before and after the selected changes</caption>
+      <thead><tr><th scope="col">Period</th><th scope="col">Current estimate</th><th scope="col">After changes</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Monthly</th><td>{inr(value.existing_monthly)}</td><td>{inr(value.revised_monthly)}</td></tr>
+        <tr><th scope="row">Annual</th><td>{inr(value.existing_annual)}</td><td>{inr(value.revised_annual)}</td></tr>
+      </tbody>
+    </table>
+    <p>Projected spending reduction <strong>{reduction == null ? 'Unavailable' : reduction + '%'}</strong></p>
+    {disclaimer && <p>These estimates show what you could save if you cancel the selected subscriptions with your providers.</p>}
   </div>
 }
 
@@ -100,7 +104,7 @@ export function SavingsSimulator({ analysisId, records, choices, plan }: Props) 
         </span>
       </span>
     </label>)}
-    <div role="status">{waiting ? 'Updating your estimate…' : value &&
+    <div role="status" className="simulation-result">{waiting ? 'Updating your estimate…' : value &&
       <SavingsFigures value={value} reduction={monthlyReduction(value)} disclaimer={!plan} />}</div>
   </details>
 }

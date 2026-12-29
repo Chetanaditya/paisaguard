@@ -1,6 +1,7 @@
 // Starts an isolated Vite instance. Pass a cached Playwright module as argv[2] if needed.
 const { chromium } = require(process.argv[2] || 'playwright')
 const { execFileSync } = require('node:child_process')
+const { join } = require('node:path')
 const assert = require('node:assert/strict')
 const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'
 const fixtures = JSON.parse(execFileSync(python, ['tests/subscription_responses.py']))
@@ -14,15 +15,25 @@ async function verify(browser, width) {
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
   const calls = []
-  let failure, appleGate, billingExample
+  let failure, appleGate, billingExample, analyzeGate
   await p.route('**/*', async route => {
     const req = route.request()
     const url = new URL(req.url())
     if (!url.pathname.startsWith('/api/')) return url.origin === origin ? route.continue() : route.abort()
     const name = url.pathname.split('/').pop()
     if (name === 'health') return route.fulfill({json:{status:'ok'}})
+    if (name === 'explanation' && req.postDataJSON()?.operation === 'clear') return route.fulfill({status:204})
     calls.push(name)
     let result = fixtures[name]
+    if (name === 'analyze' && analyzeGate) await analyzeGate
+    if (name === 'analyze' && failure === 'timeout') return route.fulfill({status:504,
+      json:{error:{code:'sarvam_poll_timeout',message:'Processing',details:{resume_job_id:'mock-job'}}}})
+    if (name === 'analyze' && failure === 'empty') {
+      assert.ok(req.postData().includes('mock-job'))
+      result = {...result, analysis:{...result.analysis, candidates:[], likely_count:0, uncertain_count:0,
+        normalized_monthly:'0.00', projected_annual:'0.00', total_observed:'0.00', observed_by_month:{}},
+      recommendations:{...result.recommendations, recommendations:[], one_time_opportunities:[], alerts:[]}}
+    }
     if (name === 'analyze' && failure === 'partial') result = fixtures.partial
     if (name === 'cancellation-assistance') {
       const b = req.postDataJSON()
@@ -77,19 +88,71 @@ async function verify(browser, width) {
   const direct = async title => { await channel.selectOption('direct'); await text(dialog,title) }
   const size = async () => assert.ok(await p.evaluate(() => [document.documentElement,...document.querySelectorAll('dialog')]
     .every(e => e.scrollWidth <= e.clientWidth+1)))
+  const capture = async name => {
+    if (process.argv[3] && [320, 1440].includes(width)) await p.screenshot({path:join(process.argv[3], name+'-'+width+'.png')})
+  }
   const review = async () => {
     await loc('input[type=file]').setInputFiles(['06','07','08'].map(m =>
       'audits/sarvam/fixtures/fixture_c_subscription_2025-'+m+'.pdf'))
-    await btn('Analyse Subscriptions').click()
+    await btn('Review recurring payments').click()
     await overview.waitFor()
     assert.equal(await summary.count(),0)
     assert.ok(await action('Gym Membership').isVisible())
   }
   try {
-    await p.goto(origin+'/#/subscriptions',{waitUntil:'networkidle',timeout:30000})
+    await p.goto(origin+'/#/subscriptions',{waitUntil:'networkidle',timeout:60000})
+    const submitUpload = btn('Review recurring payments')
+    const picker = p.getByLabel('Select statements')
+    const longName = 'statement-' + 'with-a-long-name-'.repeat(8) + '.pdf'
+    assert.ok(await submitUpload.isDisabled())
+    await size()
+    await capture('subscriptions-upload')
+    await picker.setInputFiles([
+      {name:'invalid.pdf',mimeType:'application/pdf',buffer:Buffer.from('invalid')},
+      {name:longName,mimeType:'application/pdf',buffer:Buffer.from('%PDF fixture')},
+    ])
+    await text(p.getByRole('alert'), 'The contents do not match the file type')
+    const removeFile = btn('Remove '+longName)
+    await removeFile.focus()
+    await size()
+    await removeFile.press('Enter')
+    assert.ok(await btn('Choose files').evaluate(el => el === document.activeElement))
+    assert.ok(await submitUpload.isDisabled())
+    await picker.setInputFiles({name:'statement.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF fixture')})
+    let releaseAnalysis
+    analyzeGate = new Promise(resolve => { releaseAnalysis = resolve })
+    failure = 'timeout'
+    await submitUpload.click()
+    try {
+      await text(p.getByRole('status').filter({hasText:'Please keep this page open'}), 'Reviewing statements')
+      assert.ok(await btn('Reviewing statements…').isDisabled())
+      assert.ok(await btn('Choose files').isDisabled())
+      await size()
+    } finally { releaseAnalysis() }
+    await text(p.getByRole('alert'), 'Resume this review')
+    await p.waitForFunction(() => document.activeElement?.id === 'review-error')
+    failure = 'empty'
+    await btn('Resume analysis').click()
+    await text(p, 'No recurring payments could be identified')
+    await has(overview, '0 likely subscriptions', '₹0.00')
+    await size()
+    await btn('Start a new review').click()
+    await btn('Clear').click()
+    failure = undefined
+    calls.length = 0
     await review()
     await has(overview,'35 transactions','5 likely subscriptions','₹2,215.00','₹26,580.00','₹6,445.00')
     await size()
+    await capture('subscriptions-review')
+    const search = p.getByRole('searchbox',{name:'Search merchants'})
+    await search.fill('canva')
+    const charge = loc('.history').filter({hasText:'Canva Pro'})
+    await has(charge,'Detected cycle: monthly','Latest payment')
+    await charge.locator('summary').press('Enter')
+    await text(charge,'Payment history')
+    await size()
+    await charge.locator('summary').press('Enter')
+    await search.clear()
     for (const [frequency,payment,monthly,annual] of [
       ['quarterly','1200.00','400.00','4800.00'],['annual','1200.00','100.00','1200.00'],
       ['monthly','0.00','0.00','0.00'],
@@ -278,7 +341,7 @@ async function verify(browser, width) {
         return url.origin===origin && !url.pathname.startsWith('/api/') ? r.continue() : r.abort()
       })
       await sibling.goto(origin+'/#/subscriptions')
-      await sibling.getByRole('button',{name:'Analyse Subscriptions'}).waitFor()
+      await sibling.getByRole('button',{name:'Review recurring payments'}).waitFor()
       assert.equal(await sibling.locator('.overview,[aria-label="Cancellation tracking"]').count(),0)
     } finally { await sibling.close() }
     await has(loc('.insights .check-line').filter({hasText:'discontinue Amazon Prime'}).first(),
@@ -338,7 +401,7 @@ async function verify(browser, width) {
     }
     failure='partial'
     await loc('input[type=file]').setInputFiles('audits/sarvam/fixtures/fixture_c_subscription_2025-06.pdf')
-    await btn('Analyse Subscriptions').click()
+    await btn('Review recurring payments').click()
     await text(p,'We need more information')
     assert.equal(await overview.count(),0)
     assert.equal(await action('Canva Pro').count(),0)
@@ -363,7 +426,7 @@ async function verify(browser, width) {
     await vite.listen()
     origin = new URL(vite.resolvedUrls.local[0]).origin
     browser = await chromium.launch({channel:'chrome'})
-    await Promise.all([1366,375,768].map(width=>verify(browser,width)))
+    for (const width of [320,390,768,1024,1440]) await verify(browser,width)
   } finally {
     await browser?.close()
     await vite.close()
