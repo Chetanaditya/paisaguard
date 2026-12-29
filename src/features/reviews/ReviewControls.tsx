@@ -21,7 +21,7 @@ export function ClearReview({ service, label, onConfirmed }: {
       </h2>
       <p className="mt-3">{all ? 'This removes your current offer, bill and subscription reviews from this browser session.' :
         'Your analysis, corrections and associated preferences will be removed from this browser session.'}</p>
-      <p className="mt-2 text-sm">This does not stop processing already underway or delete server caches.</p>
+      <p className="mt-2 text-sm">Processing already underway can still finish. Document caches are retained.</p>
       <form method="dialog" className="mt-5 flex justify-end gap-5">
         <button className="min-h-11 cursor-pointer font-semibold text-primary">Cancel</button>
         <button type="button" className="min-h-11 cursor-pointer rounded-sm bg-primary px-5 font-semibold text-white"

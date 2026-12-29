@@ -22,6 +22,8 @@ from pydantic import BaseModel, Field
 
 from .config import Settings
 from .errors import ApiError, SarvamError
+from .explanation_source import bill_source
+from .explanations import Handle
 from .money import InvalidMoneyError, MissingFinancialValueError, format_inr, parse_inr, round_money
 from .offers import _money_str, _text_from_results, _try_money, validate_upload
 from .sarvam_client import SarvamGateway
@@ -143,6 +145,7 @@ class BillResultSide(BaseModel):
 
 
 class BillAnalysisResponse(BaseModel):
+    explanation_id: str | None = None
     agreement: ExtractedAgreement
     invoice: ExtractedInvoice
     agreement_evidence: dict | None = None
@@ -156,6 +159,7 @@ class BillAnalysisResponse(BaseModel):
 
 
 class BillRecalculateRequest(BaseModel):
+    explanation_id: Handle | None = None
     agreement: ExtractedAgreement
     invoice: ExtractedInvoice
     source_evidence_a: dict | None = None
@@ -2084,6 +2088,7 @@ def get_bill_service(request: Request) -> BillAnalysisService:
 
 @router.post("/analyze", response_model=BillAnalysisResponse)
 def analyze_bill(
+    request: Request,
     agreement_file: UploadFile = File(...),
     invoice_file: UploadFile = File(...),
     submission_id: str | None = Form(default=None),
@@ -2091,23 +2096,28 @@ def analyze_bill(
     job_b: str | None = Form(default=None),
     service: BillAnalysisService = Depends(get_bill_service),
 ) -> BillAnalysisResponse:
-    return service.analyze(
+    result = service.analyze(
         (agreement_file.filename or "agreement.pdf", agreement_file.file.read()),
         (invoice_file.filename or "invoice.pdf", invoice_file.file.read()),
         submission_id=submission_id or None,
         job_a=job_a or None,
         job_b=job_b or None,
     )
+    handle = request.app.state.explanations.publish("bills", bill_source(result))
+    return result.model_copy(update={"explanation_id": handle})
 
 
 @router.post("/recalculate", response_model=BillAnalysisResponse)
 def recalculate_bill(
+    request: Request,
     payload: BillRecalculateRequest,
     service: BillAnalysisService = Depends(get_bill_service),
 ) -> BillAnalysisResponse:
-    return service.recalculate(
+    result = service.recalculate(
         payload.agreement,
         payload.invoice,
         source_evidence_a=payload.source_evidence_a,
         source_evidence_b=payload.source_evidence_b,
     )
+    handle = request.app.state.explanations.publish("bills", bill_source(result), payload.explanation_id)
+    return result.model_copy(update={"explanation_id": handle})

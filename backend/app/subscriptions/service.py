@@ -6,6 +6,7 @@ from threading import Lock
 from time import monotonic
 
 from ..errors import ApiError
+from ..explanations import Revision
 from .engine import analyze
 from .extraction import extract
 from .models import Document, Review
@@ -53,6 +54,7 @@ class Session:
     submissions: dict[str, tuple] = field(default_factory=dict)
     completed: dict[str, str] = field(default_factory=dict)
     reviews: dict[str, Review] = field(default_factory=dict)
+    explanation_revisions: dict[str, Revision | None] = field(default_factory=dict)
 
     def get(self, analysis_id):
         if analysis_id not in self.reviews:
@@ -82,7 +84,11 @@ class Session:
                         warnings=warnings, analysis=summary,
                         recommendations=recommend(summary, statements))
         if len(self.reviews) >= 32:
-            self.reviews.pop(next(iter(self.reviews)))
+            oldest = next(iter(self.reviews))
+            self.reviews.pop(oldest)
+            revision = self.explanation_revisions.pop(oldest, None)
+            if revision:
+                revision.active = False
         self.reviews[review.analysis_id] = review
         return review
 

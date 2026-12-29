@@ -141,6 +141,7 @@ export interface OfferResult {
 }
 
 export interface OfferAnalysisResponse {
+  explanation_id?: string
   offer_a: OfferResult
   offer_b: OfferResult
   comparison: OfferComparison
@@ -321,6 +322,7 @@ export interface BillSummary {
 }
 
 export interface BillAnalysisResponse {
+  explanation_id?: string
   agreement: ExtractedAgreement
   invoice: ExtractedInvoice
   agreement_evidence: Record<string, unknown> | null
@@ -355,6 +357,7 @@ export async function analyzeBill(
 
 /** Deterministic bill recalculation from corrected fields. Never calls Sarvam. */
 export async function recalculateBill(payload: {
+  explanation_id?: string
   agreement: ExtractedAgreement
   invoice: ExtractedInvoice
   source_evidence_a?: Record<string, unknown> | null
@@ -373,6 +376,7 @@ export async function recalculateBill(payload: {
 
 /** Deterministic recalculation from user-corrected fields. Never calls Sarvam. */
 export async function recalculateOffers(payload: {
+  explanation_id?: string
   offer_a: ExtractedOffer
   offer_b: ExtractedOffer
   reference_cash_price?: string | null

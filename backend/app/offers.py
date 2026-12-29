@@ -27,6 +27,8 @@ from pydantic import BaseModel, Field
 
 from .config import Settings, get_settings
 from .errors import ApiError, SarvamError
+from .explanation_source import offer_source
+from .explanations import Handle
 from .money import (
     InvalidMoneyError,
     MissingFinancialValueError,
@@ -119,6 +121,7 @@ class OfferResult(BaseModel):
 
 
 class OfferAnalysisResponse(BaseModel):
+    explanation_id: str | None = None
     offer_a: OfferResult
     offer_b: OfferResult
     comparison: Comparison
@@ -130,6 +133,7 @@ class OfferAnalysisResponse(BaseModel):
 
 
 class RecalculateRequest(BaseModel):
+    explanation_id: Handle | None = None
     offer_a: ExtractedOffer
     offer_b: ExtractedOffer
     reference_cash_price: str | None = None
@@ -919,6 +923,7 @@ def get_offer_service(request: Request) -> OfferAnalysisService:
 
 @router.post("/analyze", response_model=OfferAnalysisResponse)
 def analyze_offers(
+    request: Request,
     file_a: UploadFile = File(...),
     file_b: UploadFile = File(...),
     reference_cash_price: str | None = Form(default=None),
@@ -927,7 +932,7 @@ def analyze_offers(
     job_b: str | None = Form(default=None),
     service: OfferAnalysisService = Depends(get_offer_service),
 ) -> OfferAnalysisResponse:
-    return service.analyze(
+    result = service.analyze(
         (file_a.filename or "offer-a.pdf", file_a.file.read()),
         (file_b.filename or "offer-b.pdf", file_b.file.read()),
         reference_cash_price=reference_cash_price or None,
@@ -935,17 +940,22 @@ def analyze_offers(
         job_a=job_a or None,
         job_b=job_b or None,
     )
+    handle = request.app.state.explanations.publish("offers", offer_source(result))
+    return result.model_copy(update={"explanation_id": handle})
 
 
 @router.post("/recalculate", response_model=OfferAnalysisResponse)
 def recalculate_offers(
+    request: Request,
     payload: RecalculateRequest,
     service: OfferAnalysisService = Depends(get_offer_service),
 ) -> OfferAnalysisResponse:
-    return service.recalculate(
+    result = service.recalculate(
         payload.offer_a,
         payload.offer_b,
         payload.reference_cash_price,
         source_evidence_a=payload.source_evidence_a,
         source_evidence_b=payload.source_evidence_b,
     )
+    handle = request.app.state.explanations.publish("offers", offer_source(result), payload.explanation_id)
+    return result.model_copy(update={"explanation_id": handle})

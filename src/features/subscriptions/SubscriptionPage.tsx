@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useReview } from '../reviews/ReviewProvider'
 import { ClearReview } from '../reviews/ReviewControls'
+import { ExplanationPanel } from '../explanations/ExplanationPanel'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { ApiRequestError, type BackendStatus } from '../../api'
 import { analyse, message, recalculate, recommend } from './api'
@@ -148,6 +149,8 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
     {review && data && analysisId && <CancellationContext.Provider
       value={{ tracking, records, choices, disabled: expired || !!busy }}>
       <SpendingOverview data={data} docs={review.documents} />
+      <ExplanationPanel key={`${analysisId}:${busy === 'edit'}:${expired}`}
+        service="subscriptions" revision={expired ? undefined : analysisId} suspended={busy === 'edit'} />
       <TrackingSummary />
       {tracking.selected && !expired && !busy && <CancellationAssistance
         key={analysisId + tracking.selected} analysisId={analysisId} expire={failure} />}
