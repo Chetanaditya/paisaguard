@@ -7,15 +7,17 @@ import { Dashboard, DashboardWelcome } from './features/dashboard/Dashboard'
 import { OverviewLink, reviewReferenceDate, serviceHref as hrefFor, useDashboardNavigation, type Route as RouteId } from './features/dashboard/reviewNavigation'
 import type { Reviews } from './features/reviews/reviewState'
 import SubscriptionPage from './features/subscriptions/SubscriptionPage'
+import './features/offers/offers.css'
+import './features/bills/bills.css'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
+  ArrowRight,
   BadgeCheck,
   Calculator,
   Check,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   FileText,
   Info,
@@ -96,17 +98,6 @@ function titleFor(id: RouteId): string {
   if (id === 'overview') return 'Overview'
   return SERVICES.find((s) => s.id === id)?.title ?? 'Overview'
 }
-
-/* ------------------------------------------------------------------ */
-/* Shared styles (tokens from design-system/paisaguard/MASTER.md)    */
-/* ------------------------------------------------------------------ */
-
-const btnPrimary =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-6 text-base font-semibold text-white transition-opacity duration-150 hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100'
-const btnSecondary =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border-2 border-border bg-transparent px-6 text-base font-semibold text-primary transition-colors duration-150 hover:border-primary hover:bg-primary/5 active:scale-[0.98]'
-const cardClass =
-  'rounded-md border border-border bg-surface p-6 shadow-sm transition-[box-shadow,border-color] duration-150 hover:border-primary hover:shadow-md'
 
 /* ------------------------------------------------------------------ */
 /* Navigation pieces                                                  */
@@ -240,20 +231,14 @@ function TopBar({
           <p className="text-sm font-semibold text-primary">{titleFor(route)}</p>
           <p className="text-xs text-muted">PaisaGuard</p>
         </div>
-        {backendStatus === 'connected' ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-xs font-medium text-success">
-            <Check size={14} aria-hidden="true" />
-            Backend connected
-          </span>
-        ) : backendStatus === 'unavailable' ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted">
+        {backendStatus === 'unavailable' && (
+          <span
+            role="status"
+            title="New analysis is temporarily unavailable. You can still view existing reviews in this tab."
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted"
+          >
             <WifiOff size={14} aria-hidden="true" />
-            Backend unavailable
-          </span>
-        ) : (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-background px-3 py-1.5 text-xs font-medium text-muted">
-            <Clock size={14} aria-hidden="true" />
-            Checking backend…
+            Service unavailable
           </span>
         )}
       </div>
@@ -403,14 +388,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function validateOfferFile(file: File): string | null {
+function validateUploadFile(file: File, service: 'offers' | 'bills'): string | null {
   const lower = file.name.toLowerCase()
   if (!ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
     return 'Unsupported file type. Upload a PDF or an image (PNG, JPG, WEBP).'
   }
   if (file.size === 0) return 'This file is empty.'
   if (file.size > MAX_FILE_BYTES) {
-    return `File is ${formatBytes(file.size)} — the maximum is ${formatBytes(MAX_FILE_BYTES)}.`
+    return service === 'bills'
+      ? 'This file exceeds 10 MB. Choose a smaller file.'
+      : `File is ${formatBytes(file.size)} — the maximum is ${formatBytes(MAX_FILE_BYTES)}.`
   }
   return null
 }
@@ -444,7 +431,9 @@ function OfferSlot({
   onRemove: () => void
 }) {
   const [drag, setDrag] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
   const inputId = `offer-file-${label.toLowerCase().replace(/\s+/g, '-')}`
+  const letter = label.slice(-1)
   return (
     <div
       data-testid={`offer-slot-${label}`}
@@ -459,50 +448,64 @@ function OfferSlot({
         const file = e.dataTransfer.files?.[0]
         if (file && !disabled) onPick(file)
       }}
-      className={`flex flex-col gap-3 rounded-md border bg-surface p-5 shadow-sm transition-colors duration-150 ${
-        drag ? 'border-primary bg-background' : 'border-border'
-      }`}
+      className={`offer-slot${drag ? ' is-dragging' : ''}${slot.file ? ' has-file' : ''}${
+        slot.error ? ' has-error' : ''
+      }${disabled ? ' is-disabled' : ''}`}
     >
-      <div>
-        <h3 className="text-lg font-semibold text-foreground">{label}</h3>
-        <p className="mt-1 text-sm text-muted">
-          PDF or image, up to {formatBytes(MAX_FILE_BYTES)}. Drag and drop it here, or choose a
-          file. Upload starts only when you submit both documents.
-        </p>
+      <div className="offer-slot-head">
+        <span className="offer-letter" aria-hidden="true">{letter}</span>
+        <h3>{label}</h3>
+        {slot.file && (
+          <span className="offer-ready">
+            <Check size={13} aria-hidden="true" />
+            Ready
+          </span>
+        )}
       </div>
       {slot.file ? (
-        <div className="flex items-center gap-3">
-          <FileText size={22} aria-hidden="true" className="shrink-0 text-primary" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-foreground" title={slot.file.name}>
-              {slot.file.name}
-            </span>
-            <span className="block text-xs tabular-nums text-muted">{formatBytes(slot.file.size)}</span>
+        <div className="offer-file" aria-live="polite">
+          <span className="offer-file-icon" aria-hidden="true">
+            <FileText size={22} />
+          </span>
+          <span className="offer-file-copy">
+            <strong title={slot.file.name}>{slot.file.name}</strong>
+            <span>{formatBytes(slot.file.size)} · Ready when you compare</span>
           </span>
           <button
             type="button"
             onClick={onRemove}
             disabled={disabled}
             aria-label={`Remove ${label} file`}
-            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-muted transition-colors duration-150 hover:bg-background hover:text-error disabled:cursor-not-allowed disabled:opacity-50"
+            className="offer-remove"
           >
-            <X size={20} aria-hidden="true" />
+            <X size={19} aria-hidden="true" />
           </button>
         </div>
       ) : (
-        <div>
-          <label
-            htmlFor={inputId}
-            className={`${btnSecondary} ${disabled ? 'pointer-events-none opacity-50' : ''}`}
-          >
-            <Upload size={18} aria-hidden="true" />
-            Choose file
-          </label>
+        <div className="offer-drop">
+          <span className="offer-drop-icon" aria-hidden="true">
+            <Upload size={20} />
+          </span>
+          <div>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={disabled}
+              aria-label={`Choose file for ${label}`}
+              className="offer-choose"
+            >
+              Choose a file
+            </button>
+            <p>or drag and drop your quotation here</p>
+          </div>
           <input
+            ref={inputRef}
             id={inputId}
             type="file"
             accept=".pdf,.png,.jpg,.jpeg,.webp"
             className="sr-only"
+            aria-label={`${label} file`}
+            tabIndex={-1}
             disabled={disabled}
             onChange={(e) => {
               const file = e.target.files?.[0]
@@ -512,12 +515,52 @@ function OfferSlot({
           />
         </div>
       )}
+      <p className="offer-slot-hint">
+        {slot.file
+          ? 'Drop another file here to replace it.'
+          : `PDF, PNG, JPG or WEBP · up to ${formatBytes(MAX_FILE_BYTES)}`}
+      </p>
       {slot.error && (
-        <p role="alert" className="text-sm font-medium text-error">
+        <p role="alert" className="offer-slot-error">
           {slot.error}
         </p>
       )}
     </div>
+  )
+}
+
+function OfferProgress({
+  hasFiles,
+  processing,
+  complete,
+}: {
+  hasFiles: boolean
+  processing: boolean
+  complete: boolean
+}) {
+  const steps = [
+    { label: 'Add offers', complete: complete || hasFiles, current: !complete && !processing && !hasFiles },
+    { label: 'Analyze', complete, current: processing || (!complete && hasFiles) },
+    { label: 'Compare', complete, current: false },
+  ]
+  return (
+    <ol className="offer-progress" aria-label="Offer review progress">
+      {steps.map((step, index) => (
+        <li
+          key={step.label}
+          className={`${step.complete ? 'is-complete' : ''}${step.current ? ' is-current' : ''}`}
+          aria-current={step.current ? 'step' : undefined}
+        >
+          <span className="offer-progress-marker" aria-hidden="true">
+            {step.complete ? <Check size={13} /> : index + 1}
+          </span>
+          <span>{step.label}</span>
+          <span className="sr-only">
+            {step.complete ? ' (completed)' : step.current ? ' (current step)' : ' (upcoming)'}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -538,7 +581,7 @@ function usePairUploads(service: 'offers' | 'bills') {
   useEffect(() => { if (!current.busy) pending.current = false }, [current.busy])
 
   function change(which: 'a' | 'b', file: File | null) {
-    const error = file && validateOfferFile(file)
+    const error = file && validateUploadFile(file, service)
     const next = { file: error ? null : file, error }
     setSlots(([a, b]) => which === 'a' ? [next, b] : [a, next])
     setSubmissionId(crypto.randomUUID())
@@ -621,7 +664,29 @@ function OfferPage({ service }: { service: Service }) {
   const { slotA, slotB, pickFile, removeFile, processing, submissionId, start, fail } = usePairUploads('offers')
   const [copied, setCopied] = useState(false)
   const recalculating = current.busy === 'edit'
-  const canCompare = Boolean(slotA.file && slotB.file && !current.busy)
+  const hasFiles = Boolean(slotA.file && slotB.file)
+  const canCompare = Boolean(hasFiles && !current.busy)
+  const referenceField = (
+    <div className="offer-reference">
+      <label htmlFor="reference-cash-price" className={labelClass}>
+        Reference cash price (optional)
+      </label>
+      <input
+        id="reference-cash-price"
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        placeholder="e.g. 33000"
+        value={referencePrice}
+        disabled={!!current.busy}
+        onChange={(e) => update({ referencePrice: e.target.value })}
+        className={`${inputClass} tabular-nums`}
+      />
+      <p className="offer-field-hint">
+        Used only to show the extra cost of financing versus paying in cash.
+      </p>
+    </div>
+  )
   function setCorrections(next: SetStateAction<Reviews['offers']['corrections']>) {
     update(prev => ({ corrections: typeof next === 'function' ? next(prev.corrections) : next }))
   }
@@ -724,150 +789,250 @@ function OfferPage({ service }: { service: Service }) {
         ['Total payable', formatINR(calcA.total_payable), formatINR(calcB.total_payable)],
       ]
     : []
+  const cheaper = result?.comparison.comparable && result.comparison.cheaper_offer &&
+      calcA?.total_payable != null && calcB?.total_payable != null &&
+      result.comparison.potential_savings != null &&
+      Number(result.comparison.potential_savings) > 0
+    ? result.comparison.cheaper_offer
+    : null
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <OverviewLink
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to overview
-        </OverviewLink>
-        <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
-        <p className="mt-1 text-base text-muted">{service.tagline}</p>
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-sm font-medium text-success">
-          <Check size={16} aria-hidden="true" />
-          {result ? 'Review kept in this tab' : 'Available — analysis runs only when you press Compare Offers'}
-        </p>
-      </div>
+    <div className="offer-page tabular-nums">
+      <header className="offer-intro">
+        <div className="offer-intro-copy">
+          <nav className="offer-crumbs" aria-label="Breadcrumb">
+            <OverviewLink className="offer-back">
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to overview
+            </OverviewLink>
+            <span className="offer-crumbs-sep" aria-hidden="true">/</span>
+            <span className="offer-crumbs-current">{service.title}</span>
+          </nav>
+          <h1 className="offer-headline">Know the real cost before you commit.</h1>
+          <p className="offer-lead">
+            Compare financing offers, uncover additional charges and make an informed decision.
+          </p>
+        </div>
+        <div className="offer-intro-aside">
+          <p className="offer-assurance">
+            <ShieldCheck size={20} aria-hidden="true" />
+            <span>
+              <strong>{result ? 'Review kept in this tab.' : 'Nothing is analyzed yet.'}</strong>{' '}
+              {result
+                ? 'Recalculate whenever you change a figure.'
+                : 'Analysis starts only when you choose Compare my offers.'}
+            </span>
+          </p>
+          {(result || processing || current.error) && (
+            <ClearReview service="offers" label="Clear offer review" />
+          )}
+        </div>
+      </header>
 
-      {(result || processing || current.error) && <div>
-        <ClearReview service="offers" label="Clear offer review" />
-      </div>}
-      {!result && <>
-      <section aria-labelledby="offer-upload-heading" className="flex flex-col gap-4">
-        <h2 id="offer-upload-heading" className="text-xl font-semibold text-foreground">
-          Upload two quotations
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <OfferSlot
-            label="Offer A"
-            slot={slotA}
-            disabled={processing}
-            onPick={(f) => pickFile('a', f)}
-            onRemove={() => removeFile('a')}
-          />
-          <OfferSlot
-            label="Offer B"
-            slot={slotB}
-            disabled={processing}
-            onPick={(f) => pickFile('b', f)}
-            onRemove={() => removeFile('b')}
-          />
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <button
-            type="button"
-            onClick={handleCompare}
-            disabled={!canCompare}
-            data-testid="compare-offers-button"
-            className={btnPrimary}
+      <OfferProgress hasFiles={hasFiles} processing={processing} complete={Boolean(result)} />
+
+      {!result && (
+        <>
+          <ul className="offer-value-strip" aria-label="What Offer Intelligence shows">
+            <li>
+              <span className="offer-value-icon" aria-hidden="true"><Calculator size={18} /></span>
+              <div>
+                <strong>Total payable</strong>
+                <p>EMI, down payment and fees in one figure.</p>
+              </div>
+            </li>
+            <li>
+              <span className="offer-value-icon" aria-hidden="true"><ReceiptText size={18} /></span>
+              <div>
+                <strong>Additional charges</strong>
+                <p>Fees that raise the real cost of an offer.</p>
+              </div>
+            </li>
+            <li>
+              <span className="offer-value-icon" aria-hidden="true"><PiggyBank size={18} /></span>
+              <div>
+                <strong>Potential savings</strong>
+                <p>Compared only when both totals are supported.</p>
+              </div>
+            </li>
+          </ul>
+
+          <section
+            aria-labelledby="offer-upload-heading"
+            aria-busy={processing}
+            className="offer-panel offer-upload"
           >
-            {processing ? 'Analyzing…' : 'Compare Offers'}
-          </button>
-          <p className="text-sm text-muted">
-            {slotA.file && slotB.file
-              ? 'Both quotations are ready. Compare Offers sends them for extraction and calculation.'
-              : 'Add one quotation to Offer A and one to Offer B to enable comparison.'}
-          </p>
-        </div>
-        {processing && (
-          <p role="status" aria-live="polite" className="text-sm font-medium text-primary">
-            Comparing offers — extracting document text and calculating totals. This can take a
-            minute.
-          </p>
-        )}
-      </section>
-      </>}
-        <div className="max-w-md">
-          <label htmlFor="reference-cash-price" className={labelClass}>
-            Reference cash price (optional)
-          </label>
-          <input
-            id="reference-cash-price"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="e.g. 33000…"
-            value={referencePrice}
-            disabled={!!current.busy}
-            onChange={(e) => update({ referencePrice: e.target.value })}
-            className={`${inputClass} tabular-nums`}
-          />
-          <p className="mt-1.5 text-sm text-muted">
-            Used only to show the extra cost of financing versus paying in cash.
-          </p>
-        </div>
-      {errorMessage && <p role="alert" data-testid="offer-error" className="text-sm font-medium text-error">
-        {errorMessage}
-      </p>}
+            <div className="offer-panel-head">
+              <h2 id="offer-upload-heading">Upload two quotations</h2>
+              <p>
+                Add one document for each offer. Nothing is analyzed until you choose Compare my
+                offers.
+              </p>
+            </div>
+            <div className="offer-slot-grid">
+              <OfferSlot
+                label="Offer A"
+                slot={slotA}
+                disabled={processing}
+                onPick={(f) => pickFile('a', f)}
+                onRemove={() => removeFile('a')}
+              />
+              <OfferSlot
+                label="Offer B"
+                slot={slotB}
+                disabled={processing}
+                onPick={(f) => pickFile('b', f)}
+                onRemove={() => removeFile('b')}
+              />
+            </div>
+            <div className="offer-compare-row">
+              <button
+                type="button"
+                onClick={handleCompare}
+                disabled={!canCompare}
+                data-testid="compare-offers-button"
+                className="offer-btn offer-btn--primary offer-compare-btn"
+              >
+                {processing ? 'Analyzing…' : 'Compare my offers'}
+                {!processing && <ArrowRight size={18} aria-hidden="true" />}
+              </button>
+              <p className="offer-compare-copy">
+                {hasFiles
+                  ? 'Both quotations are ready. Compare my offers extracts the documents and calculates the totals.'
+                  : 'Add one quotation to Offer A and one to Offer B to enable comparison.'}
+              </p>
+            </div>
+            {processing && (
+              <p role="status" aria-live="polite" className="offer-analyzing">
+                Comparing offers — extracting document text and calculating totals. This can take a
+                minute.
+              </p>
+            )}
+          </section>
+
+          {referenceField}
+          {errorMessage && (
+            <p role="alert" data-testid="offer-error" className="offer-alert">
+              {errorMessage}
+            </p>
+          )}
+        </>
+      )}
 
       {result && calcA && calcB && (
         <>
-          <section aria-labelledby="offer-summary-heading" className={cardClass}>
-            <h2 id="offer-summary-heading" className="text-lg font-semibold text-foreground">
-              Comparison summary
-            </h2>
-            {result.comparison.comparable && result.comparison.cheaper_offer ? (
-              <p className="mt-2 text-base leading-relaxed text-foreground">
-                Offer {result.comparison.cheaper_offer} is cheaper overall by{' '}
-                <span className="font-semibold tabular-nums">
-                  {formatINR(result.comparison.potential_savings)}
-                </span>{' '}
-                — total payable {formatINR(result.comparison.cheaper_offer === 'A' ? calcA.total_payable : calcB.total_payable)}{' '}
-                versus {formatINR(result.comparison.cheaper_offer === 'A' ? calcB.total_payable : calcA.total_payable)}.
+          {errorMessage && (
+            <p role="alert" data-testid="offer-error" className="offer-alert">
+              {errorMessage}
+            </p>
+          )}
+
+          <section aria-labelledby="offer-summary-heading" className="offer-panel offer-summary">
+            <div className="offer-summary-head">
+              <div>
+                <h2 id="offer-summary-heading">Comparison summary</h2>
+                <p>Total payable includes financing and additional charges for each offer.</p>
+              </div>
+              <span className={`offer-badge${cheaper ? ' offer-badge--success' : result.comparison.comparable ? '' : ' offer-badge--warning'}`}>
+                {result.comparison.comparable ? 'Comparable' : 'Needs clarification'}
+              </span>
+            </div>
+            <div className="offer-totals">
+              {([
+                { side: 'A' as const, calc: calcA, provider: result.offer_a.extracted.provider },
+                { side: 'B' as const, calc: calcB, provider: result.offer_b.extracted.provider },
+              ]).map(({ side, calc, provider }) => {
+                const isLower = cheaper === side
+                return (
+                  <div key={side} className={`offer-total${isLower ? ' is-lower' : ''}`}>
+                    <div className="offer-total-head">
+                      <span>Offer {side}{provider ? ` · ${provider}` : ''}</span>
+                      {isLower && (
+                        <span className="offer-lower">
+                          <Check size={13} aria-hidden="true" />
+                          Lower total
+                        </span>
+                      )}
+                    </div>
+                    <strong className="offer-total-amount">{formatINR(calc.total_payable)}</strong>
+                    <span className="offer-total-caption">Total payable</span>
+                    <dl className="offer-total-meta">
+                      <div>
+                        <dt>Monthly EMI</dt>
+                        <dd>{formatINR(calc.monthly_emi)}</dd>
+                      </div>
+                      <div>
+                        <dt>Additional charges</dt>
+                        <dd>{formatINR(calc.additional_charges)}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                )
+              })}
+            </div>
+            {cheaper ? (
+              <div className="offer-savings">
+                <span className="offer-savings-icon" aria-hidden="true"><PiggyBank size={20} /></span>
+                <div className="offer-savings-copy">
+                  <p className="offer-savings-label">Potential savings with Offer {cheaper}</p>
+                  <strong className="offer-savings-amount">{formatINR(result.comparison.potential_savings)}</strong>
+                  <p>
+                    Offer {cheaper} costs {formatINR(result.comparison.potential_savings)} less overall —{' '}
+                    {formatINR(cheaper === 'A' ? calcA.total_payable : calcB.total_payable)} total payable
+                    versus {formatINR(cheaper === 'A' ? calcB.total_payable : calcA.total_payable)} for Offer{' '}
+                    {cheaper === 'A' ? 'B' : 'A'}.
+                  </p>
+                </div>
+              </div>
+            ) : result.comparison.comparable ? (
+              <p className="offer-verdict">
+                <Info size={17} aria-hidden="true" />
+                <span>Both offers have comparable totals. Review the breakdown before deciding.</span>
               </p>
             ) : (
-              <p className="mt-2 text-base leading-relaxed text-foreground">
-                A reliable winner cannot be declared yet. See the warnings below — a missing or
-                unclear figure must be resolved first.
+              <p className="offer-verdict offer-verdict--warning">
+                <Info size={17} aria-hidden="true" />
+                <span>A reliable winner cannot be declared yet. Resolve the warnings below before deciding.</span>
               </p>
             )}
             {result.comparison.warnings.length > 0 && (
-              <ul className="mt-3 flex flex-col gap-1.5">
+              <ul className="offer-notes">
                 {result.comparison.warnings.map((warning) => (
-                  <li
-                    key={warning}
-                    className="flex items-start gap-2 text-sm font-medium text-warning"
-                  >
-                    <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-                    {warning}
+                  <li key={warning}>
+                    <Info size={16} aria-hidden="true" />
+                    <span>{warning}</span>
                   </li>
                 ))}
               </ul>
             )}
           </section>
 
-          <ExplanationPanel key={`${result.explanation_id}:${recalculating}`}
-            service="offers" revision={result.explanation_id} suspended={recalculating} />
-
-          <section aria-labelledby="offer-table-heading" className={cardClass}>
-            <h2 id="offer-table-heading" className="text-lg font-semibold text-foreground">
-              Side-by-side comparison
-            </h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[420px] border-collapse text-left text-sm">
+          <section aria-labelledby="offer-table-heading" className="offer-panel">
+            <div className="offer-panel-head">
+              <h2 id="offer-table-heading">Side-by-side comparison</h2>
+              <p>What each offer costs across the financing terms.</p>
+            </div>
+            <div
+              className="offer-table-scroll"
+              role="region"
+              aria-label="Side-by-side comparison table"
+              tabIndex={0}
+            >
+              <table className="offer-compare-table">
                 <thead>
                   <tr>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">
-                      Figure
+                    <th scope="col">Figure</th>
+                    <th scope="col">
+                      <span className="offer-table-label">Offer A</span>
+                      {result.offer_a.extracted.provider && (
+                        <span className="offer-table-provider">{result.offer_a.extracted.provider}</span>
+                      )}
                     </th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">
-                      Offer A{result.offer_a.extracted.provider ? ` — ${result.offer_a.extracted.provider}` : ''}
-                    </th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">
-                      Offer B{result.offer_b.extracted.provider ? ` — ${result.offer_b.extracted.provider}` : ''}
+                    <th scope="col">
+                      <span className="offer-table-label">Offer B</span>
+                      {result.offer_b.extracted.provider && (
+                        <span className="offer-table-provider">{result.offer_b.extracted.provider}</span>
+                      )}
                     </th>
                   </tr>
                 </thead>
@@ -875,16 +1040,10 @@ function OfferPage({ service }: { service: Service }) {
                   {comparisonRows.map(([label, a, b], index) => {
                     const isTotal = index === comparisonRows.length - 1
                     return (
-                      <tr key={label} className={isTotal ? 'bg-background' : undefined}>
-                        <th scope="row" className="border-b border-border-subtle px-4 py-3 font-medium text-foreground">
-                          {label}
-                        </th>
-                        <td className={`border-b border-border-subtle px-4 py-3 tabular-nums ${isTotal ? 'font-semibold text-primary' : 'text-foreground'}`}>
-                          {a}
-                        </td>
-                        <td className={`border-b border-border-subtle px-4 py-3 tabular-nums ${isTotal ? 'font-semibold text-primary' : 'text-foreground'}`}>
-                          {b}
-                        </td>
+                      <tr key={label} className={isTotal ? 'offer-table-total' : undefined}>
+                        <th scope="row">{label}</th>
+                        <td>{a}</td>
+                        <td>{b}</td>
                       </tr>
                     )
                   })}
@@ -892,52 +1051,56 @@ function OfferPage({ service }: { service: Service }) {
               </table>
             </div>
             {(!calcA.complete || !calcB.complete) && (
-              <p className="mt-3 text-sm text-muted">
+              <p className="offer-footnote">
                 A dash means the figure could not be calculated authoritatively yet. Correct the
                 extracted values below and recalculate.
               </p>
             )}
           </section>
 
-          <section aria-labelledby="offer-findings-heading" className={cardClass}>
-            <h2 id="offer-findings-heading" className="text-lg font-semibold text-foreground">
-              Findings
-            </h2>
+          <ExplanationPanel key={`${result.explanation_id}:${recalculating}`}
+            service="offers" revision={result.explanation_id} suspended={recalculating} />
+
+          <section aria-labelledby="offer-findings-heading" className="offer-panel">
+            <div className="offer-panel-head">
+              <h2 id="offer-findings-heading">Findings</h2>
+              <p>What the figures support — and what still needs checking.</p>
+            </div>
             {result.based_on_user_corrections && (
-              <p
-                role="note"
-                className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-background px-3 py-2.5 text-sm font-medium text-warning"
-              >
-                <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-                You corrected some figures. Amounts below were recalculated from your corrections;
-                any AI explanation from the original extraction may be outdated.
+              <p role="note" className="offer-inline-note">
+                <Info size={16} aria-hidden="true" />
+                <span>
+                  You corrected some figures. Amounts below were recalculated from your corrections;
+                  any AI explanation from the original extraction may be outdated.
+                </span>
               </p>
             )}
-            <ul className="mt-4 flex flex-col gap-4">
+            <ul className="offer-findings">
               {result.findings.map((finding) => {
                 const meta = FINDING_KIND[finding.kind]
                 const Icon = meta.icon
                 return (
-                  <li key={`${finding.kind}-${finding.title}`} className="flex flex-col gap-1.5">
-                    <span
-                      className={`inline-flex w-fit items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 text-xs font-medium ${meta.className}`}
-                    >
+                  <li key={`${finding.kind}-${finding.title}`} className="offer-finding">
+                    <span className={`offer-finding-kind offer-finding-kind--${finding.kind}`}>
                       <Icon size={13} aria-hidden="true" />
                       {meta.label}
                     </span>
-                    <p className="font-semibold text-foreground">{finding.title}</p>
-                    <p className="max-w-prose text-sm leading-relaxed text-muted">{finding.detail}</p>
+                    <div>
+                      <h3>{finding.title}</h3>
+                      <p>{finding.detail}</p>
+                    </div>
                   </li>
                 )
               })}
             </ul>
             {result.conditional_savings.length > 0 && (
-              <div className="mt-6 border-t border-border-subtle pt-4">
-                <h3 className="text-base font-semibold text-foreground">Conditional savings</h3>
-                <ul className="mt-2 flex flex-col gap-2">
+              <div className="offer-conditional">
+                <h3>Conditional savings</h3>
+                <p>Only applies if the charge is confirmed optional and removed.</p>
+                <ul>
                   {result.conditional_savings.map((saving) => (
-                    <li key={`${saving.offer}-${saving.charge_label}`} className="text-sm leading-relaxed text-muted">
-                      <span className="font-medium text-foreground">
+                    <li key={`${saving.offer}-${saving.charge_label}`}>
+                      <span className="offer-conditional-lead">
                         Offer {saving.offer}: if “{saving.charge_label}” ({formatINR(saving.amount)}) is
                         confirmed optional and removed, the revised total is{' '}
                         {formatINR(saving.revised_total)}
@@ -957,43 +1120,54 @@ function OfferPage({ service }: { service: Service }) {
             )}
           </section>
 
-          <section aria-labelledby="offer-negotiation-heading" className={cardClass}>
-            <h2 id="offer-negotiation-heading" className="text-lg font-semibold text-foreground">
-              Negotiation opportunities
-            </h2>
-            <ul className="mt-3 flex flex-col gap-2">
-              {result.negotiation_questions.map((question) => (
-                <li key={question} className="flex items-start gap-2 text-sm text-foreground">
-                  <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
-                  {question}
-                </li>
-              ))}
-            </ul>
-            <h3 className="mt-5 text-base font-semibold text-foreground">Negotiation script</h3>
-            <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {result.negotiation_script}
-            </p>
-            <button
-              type="button"
-              onClick={copyScript}
-              className={`${btnSecondary} mt-4`}
-            >
-              <Copy size={16} aria-hidden="true" />
-              {copied ? 'Copied' : 'Copy script'}
-            </button>
+          <section aria-labelledby="offer-negotiation-heading" className="offer-panel">
+            <div className="offer-panel-head">
+              <h2 id="offer-negotiation-heading">Negotiation opportunities</h2>
+              <p>Questions to ask and a script you can adapt.</p>
+            </div>
+            <div className="offer-negotiation">
+              <div>
+                <h3>Questions to ask</h3>
+                <ul className="offer-questions">
+                  {result.negotiation_questions.map((question) => (
+                    <li key={question}>
+                      <Check size={16} aria-hidden="true" />
+                      <span>{question}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="offer-script">
+                <div className="offer-script-head">
+                  <h3>Negotiation script</h3>
+                  <button
+                    type="button"
+                    onClick={copyScript}
+                    className="offer-btn offer-btn--secondary offer-copy"
+                  >
+                    <Copy size={16} aria-hidden="true" />
+                    {copied ? 'Copied' : 'Copy script'}
+                  </button>
+                </div>
+                <p>{result.negotiation_script}</p>
+              </div>
+            </div>
           </section>
 
           {corrections && (
-            <section aria-labelledby="offer-corrections-heading" className={cardClass}>
-              <h2 id="offer-corrections-heading" className="text-lg font-semibold text-foreground">
-                Check and correct the extracted figures
-              </h2>
-              <p className="mt-2 max-w-prose text-sm leading-relaxed text-muted">
-                Extraction can misread a document. Correct anything that looks wrong, then
-                recalculate — totals are recomputed on the backend from your values, without
-                re-reading the documents.
-              </p>
-              <div className="mt-5 grid gap-6 md:grid-cols-2">
+            <section aria-labelledby="offer-corrections-heading" className="offer-panel">
+              <div className="offer-correction-head">
+                <div>
+                  <h2 id="offer-corrections-heading">Check and correct the extracted figures</h2>
+                  <p>
+                    Extraction can misread a document. Correct anything that looks wrong, then
+                    recalculate — totals are recomputed on the backend from your values, without
+                    re-reading the documents.
+                  </p>
+                </div>
+                {referenceField}
+              </div>
+              <div className="offer-correction-grid">
                 {(['a', 'b'] as const).map((side) => (
                   <CorrectionFields
                     key={side}
@@ -1007,57 +1181,58 @@ function OfferPage({ service }: { service: Service }) {
                   />
                 ))}
               </div>
-              <button
-                type="button"
-                onClick={handleRecalculate}
-                disabled={recalculating}
-                data-testid="recalculate-button"
-                className={`${btnPrimary} mt-6`}
-              >
-                {recalculating ? 'Recalculating…' : 'Recalculate totals'}
-              </button>
+              <div className="offer-recalc-row">
+                <button
+                  type="button"
+                  onClick={handleRecalculate}
+                  disabled={recalculating}
+                  data-testid="recalculate-button"
+                  className="offer-btn offer-btn--primary"
+                >
+                  {recalculating ? 'Recalculating…' : 'Recalculate totals'}
+                </button>
+              </div>
             </section>
           )}
 
-          <section aria-labelledby="offer-evidence-heading" className={cardClass}>
-            <h2 id="offer-evidence-heading" className="text-lg font-semibold text-foreground">
-              Supporting document evidence
-            </h2>
-            {(['a', 'b'] as const).map((side) => {
-              const offerResult = side === 'a' ? (original ?? result).offer_a : (original ?? result).offer_b
-              const texts = evidenceTexts(offerResult.source_evidence)
-              return (
-                <details key={side} className="mt-4 border-t border-border-subtle pt-4 first:border-t-0 first:pt-0">
-                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">
-                    Offer {side.toUpperCase()} — extracted text and charge sources
-                  </summary>
-                  <div className="mt-2 flex flex-col gap-2">
-                    {offerResult.extracted.charges
-                      .filter((c) => c.source_excerpt)
-                      .map((charge) => (
-                        <p key={charge.label} className="text-sm text-muted">
-                          <span className="font-medium text-foreground">{charge.label}:</span> “
-                          {charge.source_excerpt}”
+          <section aria-labelledby="offer-evidence-heading" className="offer-panel">
+            <div className="offer-panel-head">
+              <h2 id="offer-evidence-heading">Supporting document evidence</h2>
+              <p>Original excerpts are shown only where the documents provided them.</p>
+            </div>
+            <div className="offer-evidence">
+              {(['a', 'b'] as const).map((side) => {
+                const offerResult = side === 'a' ? (original ?? result).offer_a : (original ?? result).offer_b
+                const texts = evidenceTexts(offerResult.source_evidence)
+                return (
+                  <details key={side}>
+                    <summary>
+                      Offer {side.toUpperCase()} — extracted text and charge sources
+                    </summary>
+                    <div className="offer-evidence-content">
+                      {offerResult.extracted.charges
+                        .filter((c) => c.source_excerpt)
+                        .map((charge) => (
+                          <p key={charge.label} className="offer-evidence-quote">
+                            <strong>{charge.label}:</strong> “{charge.source_excerpt}”
+                          </p>
+                        ))}
+                      {texts.slice(0, 3).map((text, index) => (
+                        <p key={index} className="offer-evidence-text">
+                          {text.slice(0, 600)}
                         </p>
                       ))}
-                    {texts.slice(0, 3).map((text, index) => (
-                      <p
-                        key={index}
-                        className="max-w-prose whitespace-pre-wrap rounded-md bg-background p-3 text-xs leading-relaxed text-muted"
-                      >
-                        {text.slice(0, 600)}
-                      </p>
-                    ))}
-                    {texts.length === 0 && offerResult.extracted.charges.every((c) => !c.source_excerpt) && (
-                      <p className="text-sm text-muted">
-                        No supporting excerpts were returned for this offer. Correct the figures
-                        above if anything looks off.
-                      </p>
-                    )}
-                  </div>
-                </details>
-              )
-            })}
+                      {texts.length === 0 && offerResult.extracted.charges.every((c) => !c.source_excerpt) && (
+                        <p className="offer-evidence-empty">
+                          No supporting excerpts were returned for this offer. Correct the figures
+                          above if anything looks off.
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                )
+              })}
+            </div>
           </section>
         </>
       )}
@@ -1084,9 +1259,9 @@ function CorrectionFields({
 }) {
   const idPrefix = sideLabel.toLowerCase().replace(/\s+/g, '-')
   return (
-    <fieldset disabled={disabled} className="flex flex-col gap-4">
+    <fieldset disabled={disabled} className="offer-fields flex flex-col gap-4">
       <legend className="text-base font-semibold text-foreground">{sideLabel}</legend>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="offer-field-grid grid grid-cols-2 gap-3">
         <div>
           <label htmlFor={`${idPrefix}-emi`} className={labelClass}>
             Monthly EMI (₹)
@@ -1149,12 +1324,12 @@ function CorrectionFields({
         </div>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="offer-charges flex flex-col gap-3">
         <p className="text-sm font-medium text-foreground">Charges</p>
         {offer.charges.map((charge, index) => (
           <div
             key={`${charge.label}-${index}`}
-            className="flex flex-col gap-2 rounded-md border border-border-subtle p-3"
+            className="offer-charge flex flex-col gap-2 rounded-md border border-border-subtle p-3"
           >
             <div className="flex items-center gap-2">
               <label className="sr-only" htmlFor={`${idPrefix}-charge-${index}-label`}>
@@ -1176,7 +1351,7 @@ function CorrectionFields({
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="offer-charge-fields grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div>
                 <label htmlFor={`${idPrefix}-charge-${index}-amount`} className={labelClass}>
                   Amount (₹)
@@ -1234,7 +1409,7 @@ function CorrectionFields({
         <button
           type="button"
           onClick={onAddCharge}
-          className="inline-flex min-h-11 w-fit cursor-pointer items-center rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-background"
+          className="offer-add-charge inline-flex min-h-11 w-fit cursor-pointer items-center rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-background"
         >
           + Add a charge
         </button>
@@ -1247,13 +1422,121 @@ function CorrectionFields({
 /* Bill Intelligence                                                   */
 /* ------------------------------------------------------------------ */
 
+function BillUploadSlot({
+  id, label, description, icon: Icon, slot, disabled, onPick, onRemove,
+}: {
+  id: string
+  label: string
+  description: string
+  icon: LucideIcon
+  slot: OfferSlotState
+  disabled: boolean
+  onPick: (file: File) => void
+  onRemove: () => void
+}) {
+  const [dragging, setDragging] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const chooseRef = useRef<HTMLButtonElement>(null)
+  const inputId = `bill-file-${id}`
+  const errorId = `${inputId}-error`
+  const hintId = `${inputId}-hint`
+  const describedBy = slot.error ? `${hintId} ${errorId}` : hintId
+
+  return (
+    <div
+      className="bill-upload-slot"
+      data-state={slot.error ? 'error' : slot.file ? 'selected' : 'empty'}
+      data-dragging={dragging && !disabled}
+      onDragOver={(event) => {
+        event.preventDefault()
+        if (!disabled && event.dataTransfer.types.includes('Files')) setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false)
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        setDragging(false)
+        const file = event.dataTransfer.files[0]
+        if (file && !disabled) onPick(file)
+      }}
+    >
+      <div className="bill-slot-heading">
+        <span className="bill-slot-icon"><Icon size={20} aria-hidden="true" /></span>
+        <div>
+          <h3><label htmlFor={inputId}>{label}</label></h3>
+          <span className="bill-caption">Required</span>
+        </div>
+      </div>
+      <p className="bill-caption">{description}</p>
+      <input
+        ref={inputRef}
+        id={inputId}
+        name={id}
+        type="file"
+        accept={ALLOWED_EXTENSIONS.join(',')}
+        className="sr-only"
+        tabIndex={-1}
+        disabled={disabled}
+        aria-invalid={Boolean(slot.error)}
+        aria-describedby={describedBy}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          if (file) onPick(file)
+          event.currentTarget.value = ''
+        }}
+      />
+      <div aria-live="polite">
+        {slot.file && (
+          <div className="bill-selected-file">
+            <Check size={17} aria-hidden="true" />
+            <div>
+              <strong>{slot.file.name}</strong>
+              <p className="bill-caption">{formatBytes(slot.file.size)} · Selected</p>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="bill-slot-controls">
+        <button
+          ref={chooseRef}
+          type="button"
+          className="bill-button bill-button--secondary"
+          aria-label={`${slot.file ? 'Replace file' : 'Choose file'} for ${label.toLowerCase()}`}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          onClick={() => inputRef.current?.click()}
+        >
+          {slot.file ? 'Replace file' : <><Upload size={16} aria-hidden="true" />Choose file</>}
+        </button>
+        {slot.file && (
+          <button
+            type="button"
+            className="bill-button bill-button--remove"
+            aria-label={`Remove ${label.toLowerCase()} file`}
+            disabled={disabled}
+            onClick={() => {
+              onRemove()
+              chooseRef.current?.focus()
+            }}
+          >
+            <X size={16} aria-hidden="true" /> Remove
+          </button>
+        )}
+      </div>
+      <p id={hintId} className="bill-caption">PDF, PNG, JPG or WEBP, up to 10&nbsp;MB. You can also drop a file here.</p>
+      {slot.error && <p role="alert" id={errorId} className="bill-error">{slot.error}</p>}
+    </div>
+  )
+}
+
 const CHARGE_STATUS_LABEL: Record<string, string> = {
   matched: 'Matched',
   amount_differs: 'Amount differs',
   amount_unknown: 'Price unknown',
   identity_uncertain: 'Possible renamed service',
   amount_conflict: 'Conflicting prices',
-  unexpected: 'Not in agreement',
+  unexpected: 'Not found in agreement',
   duplicate: 'Possible duplicate',
   missing_from_invoice: 'Agreed, not billed',
 }
@@ -1362,7 +1645,7 @@ function BillEvidence({ label, source }: { label: string; source: BillAnalysisRe
           <p className="whitespace-pre-wrap rounded-md bg-background p-3 text-sm leading-relaxed">{display}</p>
           {original !== display && (
             <details className="mt-3 text-sm text-muted">
-              <summary className="cursor-pointer">Original extracted text before currency formatting</summary>
+              <summary>Original extracted text before currency formatting</summary>
               <p className="mt-2 whitespace-pre-wrap">{original}</p>
             </details>
           )}
@@ -1378,7 +1661,7 @@ function BillPage({ service }: { service: Service }) {
   const { slotA, slotB, pickFile, removeFile, processing, submissionId, start, fail } = usePairUploads('bills')
   const [copied, setCopied] = useState(false)
   const recalculating = current.busy === 'edit'
-  const canAnalyze = Boolean(slotA.file && slotB.file && !current.busy)
+  const hasFiles = Boolean(slotA.file && slotB.file)
   function setCorrections(next: SetStateAction<Reviews['bills']['corrections']>) {
     update(prev => ({ corrections: typeof next === 'function' ? next(prev.corrections) : next }))
   }
@@ -1485,78 +1768,81 @@ function BillPage({ service }: { service: Service }) {
   const summary = result?.summary
 
   return (
-    <div className="bill-page flex flex-col gap-6">
-      <div>
-        <OverviewLink
-          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-          Back to overview
-        </OverviewLink>
-        <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
-        <p className="mt-1 text-base text-muted">{service.tagline}</p>
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-sm font-medium text-success">
-          <Check size={16} aria-hidden="true" />
-          {result ? 'Review kept in this tab' : 'Available — analysis runs only when you press Analyze Bill'}
-        </p>
-      </div>
+    <div className="bill-page tabular-nums">
+      <header className="bill-intro">
+        <div>
+          <nav className="bill-breadcrumb" aria-label="Breadcrumb">
+            <OverviewLink className="bill-back">
+              <ArrowLeft size={16} aria-hidden="true" />
+              Back to overview
+            </OverviewLink>
+            <span aria-hidden="true">/</span>
+            <span>{service.title}</span>
+          </nav>
+          <h1>Make sure your bill matches what you agreed.</h1>
+        </div>
+        <div className="bill-intro-aside">
+          <p className="bill-assurance">
+            <ShieldCheck size={20} aria-hidden="true" />
+            <span>{result ? 'Review kept in this tab.' : 'Your files are sent for analysis when you choose Check my bill.'}</span>
+          </p>
+          {(result || processing || current.error) && <ClearReview service="bills" label="Clear bill review" />}
+        </div>
+      </header>
 
-      {(result || processing || current.error) && <div>
-        <ClearReview service="bills" label="Clear bill review" />
-      </div>}
-      {!result && <>
-      <section aria-labelledby="bill-upload-heading" className="flex flex-col gap-4">
-        <h2 id="bill-upload-heading" className="text-xl font-semibold text-foreground">
-          Upload agreement and invoice
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <OfferSlot
-            label="Service agreement"
-            slot={slotA}
-            disabled={processing}
-            onPick={(f) => pickFile('a', f)}
-            onRemove={() => removeFile('a')}
-          />
-          <OfferSlot
-            label="Current invoice"
-            slot={slotB}
-            disabled={processing}
-            onPick={(f) => pickFile('b', f)}
-            onRemove={() => removeFile('b')}
-          />
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <button
-            type="button"
-            onClick={handleAnalyze}
-            disabled={!canAnalyze}
-            data-testid="analyze-bill-button"
-            className={btnPrimary}
-          >
-            {processing ? 'Analyzing…' : 'Analyze Bill'}
-          </button>
-          <p className="text-sm text-muted">
-            {slotA.file && slotB.file
-              ? 'Both documents are ready. Analyze Bill sends them for extraction and verification.'
-              : 'Add the original service agreement and the current invoice to enable analysis.'}
-          </p>
-        </div>
-        {processing && (
-          <p role="status" aria-live="polite" className="text-sm font-medium text-primary">
-            Analyzing your bill — extracting both documents and checking every charge against the
-            agreement. This can take a minute.
-          </p>
-        )}
-      </section>
-      </>}
-      {errorMessage && <p role="alert" data-testid="bill-error" className="text-sm font-medium text-error">
-        {errorMessage}
-      </p>}
+      {!result && (
+        <section aria-labelledby="bill-upload-heading" className="bill-panel bill-upload">
+          <h2 id="bill-upload-heading">Add your documents</h2>
+          <div className="bill-upload-grid" aria-busy={processing}>
+            <BillUploadSlot
+              id="agreement"
+              label="Service agreement"
+              description="The agreement or plan document that lists the rates and terms you accepted."
+              icon={FileText}
+              slot={slotA}
+              disabled={processing}
+              onPick={(f) => pickFile('a', f)}
+              onRemove={() => removeFile('a')}
+            />
+            <BillUploadSlot
+              id="invoice"
+              label="Current invoice"
+              description="The bill from your provider showing the charges you want to check."
+              icon={ReceiptText}
+              slot={slotB}
+              disabled={processing}
+              onPick={(f) => pickFile('b', f)}
+              onRemove={() => removeFile('b')}
+            />
+          </div>
+          <div className="bill-submit">
+            <button
+              type="button"
+              onClick={handleAnalyze}
+              disabled={!hasFiles || Boolean(current.busy)}
+              aria-describedby="bill-check-status"
+              data-testid="analyze-bill-button"
+              className="bill-button bill-button--primary"
+            >
+              {processing ? 'Checking your bill…' : 'Check my bill'}
+            </button>
+            <p id="bill-check-status" role="status" className="bill-caption">
+              {processing ? 'Reading your documents and comparing charges. This can take a minute.'
+                : !slotA.file && !slotB.file ? 'Add both documents to check your bill.'
+                : !slotA.file ? 'Add your service agreement to continue.'
+                : !slotB.file ? 'Add your current invoice to continue.'
+                : 'Both documents are ready.'}
+            </p>
+          </div>
+          {errorMessage && <p role="alert" data-testid="bill-error" className="bill-error">{errorMessage}</p>}
+        </section>
+      )}
+      <div className="sr-only" role="status">{result ? 'Bill check complete. Results are available below.' : ''}</div>
 
       {result && summary && (
         <>
-          <section aria-labelledby="bill-summary-heading" className={cardClass}>
-            <h2 id="bill-summary-heading" className="text-lg font-semibold text-foreground">
+          <section aria-labelledby="bill-summary-heading" className="bill-panel bill-summary">
+            <h2 id="bill-summary-heading">
               Billed versus expected
             </h2>
             {result.based_on_user_corrections && (
@@ -1568,52 +1854,49 @@ function BillPage({ service }: { service: Service }) {
                 These results include your corrections. Original document evidence is preserved below.
               </p>
             )}
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-md bg-background p-4">
-                <p className="text-sm font-medium text-muted">Actual billed amount</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {formatINR(summary.actual_billed_amount)}
-                </p>
+            <dl className="bill-amounts">
+              <div>
+                <dt>Actual billed amount</dt>
+                <dd>{summary.actual_billed_amount == null ? 'Unavailable' : formatINR(summary.actual_billed_amount)}</dd>
               </div>
-              <div className="rounded-md bg-background p-4">
-                <p className="text-sm font-medium text-muted">Expected payable {result.based_on_user_corrections ? '(based on your corrections)' : '(from agreement)'}</p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                  {formatINR(summary.expected_payable_amount)}
-                </p>
+              <div>
+                <dt>Expected payable {result.based_on_user_corrections ? '(based on your corrections)' : '(from agreement)'}</dt>
+                <dd>{summary.expected_payable_amount == null ? 'Unavailable' : formatINR(summary.expected_payable_amount)}</dd>
               </div>
-            </div>
-            {summary.comparable && summary.potentially_disputed_amount != null ? (
-              <div className="mt-4 rounded-md border border-primary/30 bg-background p-4">
-                <p className="text-sm font-semibold text-foreground">Potentially disputed amount</p>
-                <p className="mt-1 text-3xl font-semibold tabular-nums text-primary">
-                  {formatINR(summary.potentially_disputed_amount)}
-                </p>
-                {Number(summary.potentially_disputed_amount) > 0 && (
-                  <p className="mt-1 text-sm text-muted">
-                    Ask your provider to review this difference. Any adjustment depends on their review.
+            </dl>
+            <div className="bill-outcomes">
+              {summary.comparable && summary.potentially_disputed_amount != null ? (
+                <div className="bill-outcome bill-outcome--review">
+                  <h3><Info size={17} aria-hidden="true" />Potentially disputed amount</h3>
+                  <p className="bill-outcome-amount">
+                    {formatINR(summary.potentially_disputed_amount)}
                   </p>
+                  {Number(summary.potentially_disputed_amount) > 0 && (
+                    <p className="bill-caption">
+                      Ask your provider to review this difference. Any adjustment depends on their review.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="bill-outcome bill-outcome--review">
+                  <h3><Info size={17} aria-hidden="true" />Comparison unavailable</h3>
+                  <p className="bill-caption">We could not reliably compare these documents. Check the provider and figures below.</p>
+                </div>
+              )}
+              <div className="bill-outcome">
+                <h3><Calculator size={17} aria-hidden="true" />Confirmed arithmetic overcharge</h3>
+                <p className="bill-outcome-amount">{formatINR(summary.confirmed_arithmetic_overcharge)}</p>
+                {Number(summary.confirmed_arithmetic_overcharge) > 0 && summary.comparable && (
+                  <p className="bill-caption">The net difference already includes invoice errors.</p>
                 )}
               </div>
-            ) : (
-              <p className="mt-4 text-sm text-muted">
-                We could not reliably compare these documents. Check the provider and figures below.
-              </p>
-            )}
-            <p className="mt-4 text-sm text-foreground">
-              Confirmed arithmetic overcharge{' '}
-              <strong className="tabular-nums">{formatINR(summary.confirmed_arithmetic_overcharge)}</strong>
-              {Number(summary.confirmed_arithmetic_overcharge) > 0 && summary.comparable && (
-                <span className="block text-muted">
-                  The net difference already accounts for invoice errors. Do not add this amount again.
-                </span>
-              )}
-            </p>
+            </div>
             {summary.warnings.length > 0 && (
               <ul className="mt-3 flex flex-col gap-1.5">
                 {summary.warnings.map((warning) => (
-                  <li key={billWarning(warning)} className="flex items-start gap-2 text-sm font-medium text-warning">
+                  <li key={warning} className="flex items-start gap-2 text-sm font-medium text-warning">
                     <Info size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-                    {warning}
+                    {billWarning(warning)}
                   </li>
                 ))}
               </ul>
@@ -1623,7 +1906,47 @@ function BillPage({ service }: { service: Service }) {
           <ExplanationPanel key={`${result.explanation_id}:${recalculating}`}
             service="bills" revision={result.explanation_id} suspended={recalculating} />
 
-          <section aria-labelledby="bill-charges-heading" className={cardClass}>
+          <section aria-labelledby="bill-findings-heading" className="bill-panel">
+            <h2 id="bill-findings-heading" className="text-lg font-semibold text-foreground">
+              Findings
+            </h2>
+            {result.findings.length === 0 ? (
+              <p className="bill-caption mt-3">No individual findings were reported for this comparison.</p>
+            ) : (
+              <ul className="bill-findings">
+                {result.findings.map((finding, index) => {
+                  const display = billFinding(result, finding)
+                  const meta = FINDING_KIND[finding.kind]
+                  const Icon = meta.icon
+                  return (
+                    <li key={`${finding.category}-${index}`} className="bill-finding">
+                      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 text-xs font-medium ${meta.className}`}>
+                        <Icon size={13} aria-hidden="true" />
+                        {meta.label}
+                      </span>
+                      <h3 className="bill-finding-title">
+                        <span>{display.title}</span>
+                        {display.amount && (
+                          <span className="bill-finding-amount">{display.amount}</span>
+                        )}
+                      </h3>
+                      <p className="max-w-prose text-sm leading-relaxed text-muted">
+                        {display.detail}
+                      </p>
+                      {finding.evidence.length > 0 && (
+                        <blockquote className="bill-finding-evidence">
+                          <strong>Evidence</strong>
+                          <p>{finding.evidence.map((excerpt) => `“${billText(excerpt)}”`).join(' ')}</p>
+                        </blockquote>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="bill-charges-heading" className="bill-panel">
             <h2 id="bill-charges-heading" className="text-lg font-semibold text-foreground">
               Charge comparison
             </h2>
@@ -1632,38 +1955,41 @@ function BillPage({ service }: { service: Service }) {
                 No charges are available for a reliable comparison.
               </p>
             ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[520px] border-collapse text-left text-sm">
-                <thead>
-                  <tr>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Charge</th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">{result.based_on_user_corrections ? 'Expected' : 'Agreed'}</th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Invoiced</th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Difference</th>
-                    <th scope="col" className="border-b-2 border-border px-4 py-3 font-semibold text-muted">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.charge_comparison.map((row, index) => (
-                    <tr key={`${billText(row.label)}-${index}`}>
-                      <th scope="row" className="border-b border-border-subtle px-4 py-3 font-medium text-foreground">
-                        {row.label}
-                      </th>
-                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{formatINR(row.agreed_amount)}</td>
-                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{formatINR(row.invoiced_amount)}</td>
-                      <td className="border-b border-border-subtle px-4 py-3 tabular-nums text-foreground">{billDifference(row)}</td>
-                      <td className="border-b border-border-subtle px-4 py-3 font-medium text-muted">
-                        {CHARGE_STATUS_LABEL[row.status] ?? row.status}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <>
+                <p id="bill-charge-scroll-hint" className="bill-caption bill-table-hint">Scroll across to see all charge details.</p>
+                <div className="bill-table-scroll" tabIndex={0} role="region" aria-labelledby="bill-charges-heading" aria-describedby="bill-charge-scroll-hint">
+                  <table className="bill-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Charge</th>
+                        <th scope="col">{result.based_on_user_corrections ? 'Expected' : 'Agreed'}</th>
+                        <th scope="col">Invoiced</th>
+                        <th scope="col">Difference</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.charge_comparison.map((row, index) => (
+                        <tr key={`${billText(row.label)}-${index}`}>
+                          <th scope="row">
+                            {row.label}
+                          </th>
+                          <td>{formatINR(row.agreed_amount)}</td>
+                          <td>{formatINR(row.invoiced_amount)}</td>
+                          <td>{billDifference(row)}</td>
+                          <td>
+                            {CHARGE_STATUS_LABEL[row.status] ?? row.status}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 
-          <section aria-labelledby="bill-tax-heading" className={cardClass}>
+          <section aria-labelledby="bill-tax-heading" className="bill-panel">
             <h2 id="bill-tax-heading" className="text-lg font-semibold text-foreground">
               Tax validation
             </h2>
@@ -1706,71 +2032,36 @@ function BillPage({ service }: { service: Service }) {
             </p>
           </section>
 
-          <section aria-labelledby="bill-findings-heading" className={cardClass}>
-            <h2 id="bill-findings-heading" className="text-lg font-semibold text-foreground">
-              Findings
-            </h2>
-            <ul className="mt-4 flex flex-col gap-4">
-              {result.findings.map((finding, index) => {
-                const display = billFinding(result, finding)
-                const meta = FINDING_KIND[finding.kind]
-                const Icon = meta.icon
-                return (
-                  <li key={`${finding.category}-${index}`} className="flex flex-col gap-1.5">
-                    <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border bg-surface px-2.5 py-1 text-xs font-medium ${meta.className}`}>
-                      <Icon size={13} aria-hidden="true" />
-                      {meta.label}
-                    </span>
-                    <p className="font-semibold text-foreground">
-                      {display.title}
-                      {display.amount && (
-                        <span className="ml-2 tabular-nums text-primary">{display.amount}</span>
-                      )}
-                    </p>
-                    <p className="max-w-prose text-sm leading-relaxed text-muted">
-                      {display.detail}
-                    </p>
-                    {finding.evidence.length > 0 && (
-                      <p className="text-xs text-muted">
-                        Evidence: {finding.evidence.map((e) => `“${billText(e)}”`).join(' ')}
-                      </p>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-
           {(result.dispute_message || result.negotiation_questions.length > 0) && (
-          <section aria-labelledby="bill-dispute-heading" className={cardClass}>
-            <h2 id="bill-dispute-heading" className="text-lg font-semibold text-foreground">
-              Questions and dispute message
-            </h2>
-            {result.negotiation_questions.length > 0 && (
-              <ul className="mt-3 flex flex-col gap-2">
-                {result.negotiation_questions.map((question) => (
-                  <li key={billExplanation(question)} className="flex items-start gap-2 text-sm text-foreground">
-                    <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
-                    {billExplanation(question)}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <h3 className="mt-5 text-base font-semibold text-foreground">Dispute message</h3>
-            <p className="mt-2 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {result.dispute_message}
-            </p>
-            {result.dispute_message && (
-              <button type="button" onClick={copyDispute} className={`${btnSecondary} mt-4`}>
-                <Copy size={16} aria-hidden="true" />
-                {copied ? 'Copied' : 'Copy Message'}
-              </button>
-            )}
-          </section>
+            <section aria-labelledby="bill-dispute-heading" className="bill-panel">
+              <h2 id="bill-dispute-heading" className="text-lg font-semibold text-foreground">
+                Questions and dispute message
+              </h2>
+              {result.negotiation_questions.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-2">
+                  {result.negotiation_questions.map((question) => (
+                    <li key={billExplanation(question)} className="flex items-start gap-2 text-sm text-foreground">
+                      <Check size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
+                      {billExplanation(question)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {result.dispute_message && (
+                <div className="bill-dispute-message">
+                  <h3>Dispute message</h3>
+                  <p>{result.dispute_message}</p>
+                  <button type="button" onClick={copyDispute} className="bill-button bill-button--secondary">
+                    <Copy size={16} aria-hidden="true" />
+                    {copied ? 'Copied' : 'Copy Message'}
+                  </button>
+                </div>
+              )}
+            </section>
           )}
 
           {corrections && (
-            <section aria-labelledby="bill-corrections-heading" className={cardClass}>
+            <section aria-labelledby="bill-corrections-heading" className="bill-panel">
               <h2 id="bill-corrections-heading" className="text-lg font-semibold text-foreground">
                 Check and correct the extracted figures
               </h2>
@@ -1861,14 +2152,16 @@ function BillPage({ service }: { service: Service }) {
                 onClick={handleRecalculate}
                 disabled={recalculating}
                 data-testid="bill-recalculate-button"
-                className={`${btnPrimary} mt-6`}
+                className="bill-button bill-button--primary mt-6"
               >
                 {recalculating ? 'Recalculating…' : 'Recalculate'}
               </button>
+              <span role="status" className="sr-only">{recalculating ? 'Recalculating your bill…' : ''}</span>
+              {errorMessage && <p role="alert" data-testid="bill-error" className="bill-error mt-3">{errorMessage}</p>}
             </section>
           )}
 
-          <section aria-labelledby="bill-evidence-heading" className={cardClass}>
+          <section aria-labelledby="bill-evidence-heading" className="bill-panel bill-evidence">
             <h2 id="bill-evidence-heading" className="text-lg font-semibold text-foreground">
               Supporting document evidence
             </h2>
@@ -1905,6 +2198,7 @@ function BillMoneyField({
       </label>
       <input
         id={id}
+        name={id}
         type="text"
         inputMode="decimal"
         autoComplete="off"
@@ -1935,14 +2229,16 @@ function BillChargeRows({
     <div className="flex flex-col gap-3">
       <p className="text-sm font-medium text-foreground">{title}</p>
       {charges.map((charge, index) => (
-        <div key={`${charge.label}-${index}`} className="flex flex-col gap-2 rounded-md border border-border-subtle p-3">
+        <div key={index} className="flex flex-col gap-2 rounded-md border border-border-subtle p-3">
           <div className="flex items-center gap-2">
             <label className="sr-only" htmlFor={`${idPrefix}-${index}-label`}>
               {title} charge {index + 1} name
             </label>
             <input
               id={`${idPrefix}-${index}-label`}
+              name={`${idPrefix}-${index}-label`}
               type="text"
+              autoComplete="off"
               value={charge.label}
               onChange={(e) => onPatch(index, { label: e.target.value })}
               className={`${inputClass} flex-1`}
@@ -1963,6 +2259,7 @@ function BillChargeRows({
               </label>
               <input
                 id={`${idPrefix}-${index}-amount`}
+                name={`${idPrefix}-${index}-amount`}
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
@@ -1977,6 +2274,7 @@ function BillChargeRows({
               </label>
               <select
                 id={`${idPrefix}-${index}-kind`}
+                name={`${idPrefix}-${index}-kind`}
                 value={charge.kind}
                 onChange={(e) => onPatch(index, { kind: e.target.value as BillCharge['kind'] })}
                 className={inputClass}

@@ -128,13 +128,17 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
   }
 
   return <div className="subscriptions">
-    <header id="review-start" tabIndex={-1}>
+    <header className="subscription-intro" id="review-start" tabIndex={-1}>
       <div className="row">
-        <OverviewLink className="link"><ArrowLeft size={16} aria-hidden />Back to overview</OverviewLink>
+        <nav className="subscription-breadcrumb" aria-label="Breadcrumb">
+          <OverviewLink className="link"><ArrowLeft size={16} aria-hidden />Back to overview</OverviewLink>
+          <span aria-hidden="true">/</span>
+          <span>Subscription Intelligence</span>
+        </nav>
         {(review || expired || busy || error) && <ClearReview service="subscriptions" label="Start a new review" />}
       </div>
-      <h1>Subscription Intelligence</h1>
-      {!data && <p>Discover recurring payments, identify price increases and find opportunities to reduce your monthly spending.</p>}
+      <h1>{data ? 'Your recurring payments' : 'See where your money goes every month.'}</h1>
+      {!data && <p>Review recurring payments and explore how you could save.</p>}
       {notice && !custom && <p role="status">{notice}</p>}
     </header>
     {error && <div id="review-error" role="alert" tabIndex={-1}>{error}</div>}
@@ -161,9 +165,9 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
         <section className="panel" id="plan-editor" tabIndex={-1}>
           <div className="row"><h2>Build your savings plan</h2>
             <button type="button" className="link" onClick={reset}>Reset preferences</button></div>
-          {!ids.length ? <p>There are no confirmed subscriptions available for a plan.</p> :
+          {!ids.length ? <p>There are no likely subscriptions to include in a plan.</p> :
             <form onSubmit={e => { e.preventDefault(); generate() }}>
-              <p>Essential services are necessary for you. Protected services are ones you want to keep. Neither can be selected. Only rarely used subscriptions enter your plan. Leave the rest undecided.</p>
+              <p>Mark subscriptions you rarely use to include them in your plan. Choose Essential or Protected for services you want to keep.</p>
               <label className="target">Monthly savings target in ₹ (optional)
                 <input inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" placeholder="Enter amount" value={target}
                   onChange={e => { invalidate(); update({ target: e.target.value }) }} />
@@ -183,9 +187,9 @@ export default function SubscriptionPage({ backendStatus, retryConnection }: Pro
         {ids.length > 0 && <SavingsSimulator analysisId={analysisId} records={records} choices={choices}
           plan={custom?.plan || null} />}
       </fieldset>
-      <SpendingChart data={data} />
-      <SubscriptionList data={data} />
+      <SubscriptionList data={data} docs={review.documents} files={filenames} />
       <Diagnostics docs={review.documents} files={filenames} warnings={review.warnings} />
+      <SpendingChart data={data} />
       {!expired && <TransactionCorrections key={analysisId} docs={review.documents} save={save} busy={!!busy} />}
     </CancellationContext.Provider>}
     {review && <StatementEvidence docs={review.documents} files={filenames} />}

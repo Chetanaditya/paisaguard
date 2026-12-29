@@ -32,9 +32,12 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
     if (stage === 'empty') {
       await page.getByTestId('active-reviews-empty').waitFor()
       assert.equal(await page.locator('[data-testid^="service-card-"]').count(), 3)
-      await page.getByRole('heading', { name: 'Where could you save money?' }).waitFor()
-      await has(dashboard, 'PDF, PNG, JPG or WEBP', 'Two quotations', 'agreement or plan confirmation',
-        'Bank or card statements')
+      await page.getByRole('heading', { name: 'Every rupee deserves a second look.' }).waitFor()
+      await page.getByRole('heading', { name: 'Your financial clarity starts here.' }).waitFor()
+      await page.getByRole('button', { name: 'Start a review' }).waitFor()
+      await has(dashboard, 'Compare offers, uncover unnecessary charges and take control of recurring expenses.',
+        'Illustrative example', 'Not based on your documents', 'PDF, PNG, JPG or WEBP', 'Two quotations',
+        'agreement or plan confirmation', 'Bank or card statements')
       for (const [label, route] of [['Compare offers', 'offers'], ['Check a bill', 'bills'],
         ['Review subscriptions', 'subscriptions']]) {
         assert.equal(await dashboard.getByRole('link', { name: label }).getAttribute('href'), '#/' + route)
@@ -88,8 +91,7 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
     await page.keyboard.press('Enter')
     await page.locator('#bill-findings-heading:focus').waitFor()
     await page.goBack()
-    await dashboard.waitFor()
-    assert.ok(await link.evaluate(node => document.activeElement === node))
+    await link.and(page.locator(':focus')).waitFor()
     await page.goForward()
     await page.locator('#bill-findings-heading:focus').waitFor()
     await page.goBack()
@@ -98,7 +100,7 @@ module.exports = function dashboardBrowser(page, has, width, shots) {
   return { verify, keyboardAndLayout, dashboard }
 }
 
-module.exports.isolated = async function isolated({page,submit,upload,has,path,shots}) {
+module.exports.isolated = async function isolated({page,submit,upload,has,path,shots,addBillFiles}) {
   const { execFileSync } = require('node:child_process')
   const python = process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python'
   const responses = JSON.parse(execFileSync(python, ['tests/dashboard_responses.py'], {encoding:'utf8'}))
@@ -114,9 +116,8 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
   })
   const open = route => p.evaluate(route => { location.hash = '#/' + route },route)
   async function bill() {
-    for (const file of ['b_discrepancy_agreement','b_discrepancy_invoice'])
-      await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
-    await submit(p,'Analyze Bill','analyze')
+    await addBillFiles(p)
+    await submit(p,'Check my bill','analyze')
     await open('')
   }
   async function clear(label, remaining = false) {
@@ -145,7 +146,7 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
     await p.getByRole('button',{name:'Clear bill review',exact:true}).click()
     await p.getByRole('dialog').getByRole('button',{name:'Clear',exact:true}).click()
     await p.goBack()
-    await p.getByRole('heading',{name:'Where could you save money?'}).and(p.locator(':focus')).waitFor()
+    await p.getByRole('heading',{name:'Every rupee deserves a second look.'}).and(p.locator(':focus')).waitFor()
     await p.goForward()
     await p.getByText('That finding is no longer available here.',{exact:false}).waitFor()
     assert.equal(await p.locator('#bill-tax-heading').count(),0)
@@ -207,17 +208,16 @@ module.exports.isolated = async function isolated({page,submit,upload,has,path,s
     await open('offers')
     for (const file of ['a_smartphone_quotation','b_smartphone_quotation'])
       await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
-    await submit(p,'Compare Offers','analyze')
+    await submit(p,'Compare my offers','analyze')
     await open('')
     await dash.verify('offer-and-subscription',['₹1,199.00','₹2,215.00'])
     assert.equal(await dash.dashboard.locator('.pg-highlights article').count(),2)
     await open('bills')
     status = 503
     result = {detail:'Synthetic request failure'}
-    for (const file of ['b_discrepancy_agreement','b_discrepancy_invoice'])
-      await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
+    await addBillFiles(p)
     const rejected = p.waitForResponse(response => response.url().endsWith('/bills/analyze') && response.status() === 503)
-    await p.getByRole('button',{name:'Analyze Bill',exact:true}).click()
+    await p.getByRole('button',{name:'Check my bill',exact:true}).click()
     await rejected
     await open('')
     await p.getByText('Unable to finish the last update').waitFor()

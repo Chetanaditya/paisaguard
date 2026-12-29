@@ -45,8 +45,8 @@ function Recommendation({ item, ids, choices, setChoice, dismissed, dismiss }: O
           <p>{safeText(item.explanation)}</p>
         </> : <><h3 ref={alternatives.length ? undefined : target}>{safeText(item.title)}</h3><p>{safeText(item.explanation)}</p></>}
         <p className="action">{safeText(item.recommended_action)}</p>
-        {item.potential_one_time_recovery && <p>Possible one-time recovery · <strong>{inr(item.potential_one_time_recovery)}</strong></p>}
-        {item.potential_annual_savings && <p>Potential annual savings · <strong>{inr(item.potential_annual_savings)}</strong></p>}
+        {item.potential_one_time_recovery && <p className="recommendation-amount">Possible one-time recovery <strong>{inr(item.potential_one_time_recovery)}</strong></p>}
+        {item.potential_annual_savings && <p className="recommendation-amount">Potential annual savings <strong>{inr(item.potential_annual_savings)}</strong></p>}
         {item.combined_annual && <p>Combined annual cost · {inr(item.combined_annual)}</p>}
         {alternatives.length > 0 && <details>
           <summary ref={target}>Compare alternatives</summary>
@@ -83,7 +83,9 @@ export function RecommendationList({ report, reference, ...options }: Props) {
       {!report.recommendations.some(i => !dismissed.includes(i.recommendation_id)) && <p>No further recommendations for this review.</p>}
       {report.one_time_opportunities.some(i => !dismissed.includes(i.recommendation_id)) &&
         <><h2>One-time payment checks</h2>{report.one_time_opportunities.map(render)}</>}
-      {report.warnings.map((warning, i) => <p key={i}>{safeText(warning)}</p>)}
+      {report.warnings.length > 0 && <div className="review-warnings">
+        {report.warnings.map((warning, i) => <p key={i}>{safeText(warning)}</p>)}
+      </div>}
     </section>
     {report.alerts.length > 0 && <details className="panel insights">
       <summary id="subscription-renewals">Estimated renewals and payment alerts ({report.alerts.filter(a => !dismissed.includes(a.recommendation_id)).length})</summary>

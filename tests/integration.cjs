@@ -45,6 +45,10 @@ async function run() {
       catch(e) { console.error('FAIL',label,e.message.slice(0,500),e.stack.split('\n').find(x=>x.includes('integration.cjs:'))); failures.push(label) }
     }
     const counts = () => fetch(api+'/qa/counts').then(r=>r.json())
+    if (process.argv[4] === 'bill-browser') {
+      await require('./bill-browser.cjs')({page,addBillFiles,has,capture})
+      return
+    }
     if (process.argv[4] === 'mobile-audit') {
       await require('./mobile-navigation.cjs')({page,submit,has,path,shots})
       console.log('Mobile audit fake SDK counters:', await counts())
@@ -60,12 +64,12 @@ async function run() {
       await check('subscriptions',()=>subscriptions(page,api,counts))
     }
     if (!singleWidth && !navigationOnly) {
-      await check('dashboard isolated',()=>require('./dashboard-browser.cjs').isolated({page,submit,upload,has,path,shots}))
+      await check('dashboard isolated',()=>require('./dashboard-browser.cjs').isolated({page,submit,upload,has,path,shots,addBillFiles}))
     }
     const widths = navigationOnly ? [375,320,1366,768] : [1366,768,375,320]
     for (const width of isolated || serviceChecks ? [] : singleWidth ? [singleWidth] : widths) {
       await check('review navigation '+width,()=>require('./review-navigation.cjs')(
-        {page,button,submit,upload,has,path,shots,counts},width))
+        {page,button,submit,upload,has,path,shots,counts,addBillFiles},width))
     }
     console.log('Final FastAPI fake SDK counters:', await counts())
     if (failures.length) throw Error('Failed: '+failures.join(', '))
@@ -88,12 +92,21 @@ async function submit(p, label, endpoint) {
   assert.equal(r.status(),200,(await r.text()).slice(0,160))
   return r.json()
 }
+async function addBillFiles(p) {
+  await p.getByLabel('Service agreement', {exact:true}).setInputFiles(path+'b_discrepancy_agreement.pdf')
+  await p.getByLabel('Current invoice', {exact:true}).setInputFiles(path+'b_discrepancy_invoice.pdf')
+}
+
 async function otherService(page,route) {
   const p=await page(route)
   const offer=route==='offers'
-  const files=offer?['a_smartphone_quotation','b_smartphone_quotation']:['b_discrepancy_agreement','b_discrepancy_invoice']
-  for (const file of files) await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
-  const result=await submit(p,offer?'Compare Offers':'Analyze Bill','analyze')
+  if (offer) {
+    for (const file of ['a_smartphone_quotation','b_smartphone_quotation'])
+      await p.locator('input[type=file]').first().setInputFiles(path+file+'.pdf')
+  } else {
+    await addBillFiles(p)
+  }
+  const result=await submit(p,offer?'Compare my offers':'Check my bill','analyze')
   if (offer) {
     assert.equal(result.comparison.total_difference,'1199.00')
     await button(p,'Recalculate totals').waitFor()
@@ -116,13 +129,13 @@ async function otherService(page,route) {
   await button(p,'Cancel').click()
   await button(p,label).click()
   await button(p,'Clear').click()
-  assert.ok(await button(p,offer?'Compare Offers':'Analyze Bill').isDisabled())
+  assert.ok(await button(p,offer?'Compare my offers':'Check my bill').isDisabled())
   await p.close()
 }
 
 async function upload(p) {
   await p.locator('input[type=file]').setInputFiles(['06','07','08'].map(m=>path+'c_subscription_2025-'+m+'.pdf'))
-  return submit(p,'Analyse Subscriptions','analyze')
+  return submit(p,'Review recurring payments','analyze')
 }
 async function subscriptions(page,api,counts) {
   const p=await page('subscriptions')
@@ -211,7 +224,7 @@ async function auditReview(p,api,counts,before,review,eligible) {
   assert.doesNotMatch(await p.locator('body').innerText(),/₹1,796\.00|₹21,552\.00/)
   await p.getByText('Customize your savings plan').click()
   await p.locator('.manual').filter({hasText:'Netflix'}).locator('input').check()
-  const sim=p.locator('details .savings-figures')
+  const sim=p.locator('.simulation-result .savings-comparison')
   await has(sim,'₹1,097.00','₹13,164.00','₹1,118.00','₹13,416.00','49.53%')
   await has(panel,'₹898.00','₹10,776.00')
   for (const name of ['Amazon Prime','Canva Pro']) await button(p,'Undo status for '+name).click()
@@ -325,14 +338,14 @@ async function auditReview(p,api,counts,before,review,eligible) {
   assert.deepEqual(await p.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0])
   await p.reload({waitUntil:'networkidle'})
   assert.equal(await panel.count(),0)
-  await button(p,'Analyse Subscriptions').waitFor()
+  await button(p,'Review recurring payments').waitFor()
   await upload(p)
   await completed('Gym Membership')
   await p.evaluate(()=>location.hash='#/offers')
-  await button(p,'Compare Offers').waitFor()
+  await button(p,'Compare my offers').waitFor()
   await p.evaluate(()=>location.hash='#/subscriptions')
   await has(panel,'completed (1)','₹999.00')
-  assert.equal(await button(p,'Analyse Subscriptions').count(),0)
+  assert.equal(await button(p,'Review recurring payments').count(),0)
   assert.deepEqual(await counts(),before)
   console.log('PASS storage, refresh and navigation')
 }

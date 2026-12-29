@@ -5,7 +5,7 @@ module.exports = async function mobileAudit({page, submit, has, path}) {
   try {
     for (const file of ['a_smartphone_quotation', 'b_smartphone_quotation'])
       await p.locator('input[type=file]').first().setInputFiles(path + file + '.pdf')
-    await submit(p, 'Compare Offers', 'analyze')
+    await submit(p, 'Compare my offers', 'analyze')
     await p.evaluate(() => { location.hash = '#/' })
     const dashboard = p.locator('.pg-dashboard')
     await has(dashboard, '₹1,199.00')
