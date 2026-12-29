@@ -2,6 +2,7 @@ import { CalendarDays, CopyCheck, Layers, PieChart, TrendingUp, BookmarkCheck } 
 import { displayDate, inr, merchant, protectedId, renewalText, safeText } from './format'
 import { CancelAction } from './CancellationTracking'
 import type { Choice, Choices, Insight, Report } from './types'
+import { useReviewTarget } from '../dashboard/reviewNavigation'
 
 interface Options {
   choices: Choices
@@ -29,8 +30,8 @@ interface Props extends Options {
   reference: string
 }
 
-export function RecommendationList({ report, ids, choices, setChoice, dismissed, dismiss, reference }: Props) {
-  function render(item: Insight) {
+function Recommendation({ item, ids, choices, setChoice, dismissed, dismiss }: Omit<Props, 'report' | 'reference'> & { item: Insight }) {
+    const target = useReviewTarget('recommendation:' + item.recommendation_id)
     if (dismissed.includes(item.recommendation_id)) return null
     const Icon = ({ price_increase: TrendingUp, high_cost: PieChart, overlap: Layers,
       possible_duplicate: CopyCheck, rarely_used: BookmarkCheck }[item.category] || CalendarDays)
@@ -39,16 +40,16 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
       <Icon aria-hidden size={21} className="mt-1 text-primary" />
       <div>
         {item.category === 'upcoming_renewal' ? <>
-          <h3>{item.subscription_ids.map(merchant).join(', ')} renewal estimate</h3>
+          <h3 ref={target}>{item.subscription_ids.map(merchant).join(', ')} renewal estimate</h3>
           <p>{renewalText(item.estimated_renewal)}</p>
           <p>{safeText(item.explanation)}</p>
-        </> : <><h3>{safeText(item.title)}</h3><p>{safeText(item.explanation)}</p></>}
+        </> : <><h3 ref={alternatives.length ? undefined : target}>{safeText(item.title)}</h3><p>{safeText(item.explanation)}</p></>}
         <p className="action">{safeText(item.recommended_action)}</p>
         {item.potential_one_time_recovery && <p>Possible one-time recovery · <strong>{inr(item.potential_one_time_recovery)}</strong></p>}
         {item.potential_annual_savings && <p>Potential annual savings · <strong>{inr(item.potential_annual_savings)}</strong></p>}
         {item.combined_annual && <p>Combined annual cost · {inr(item.combined_annual)}</p>}
         {alternatives.length > 0 && <details>
-          <summary>Compare alternatives</summary>
+          <summary ref={target}>Compare alternatives</summary>
           <p>Consider one option at a time. These estimates cannot be added together.</p>
           {alternatives.map(a => <div key={a.discontinue_id} className="check-line">
             Keep {a.keep_ids.map(merchant).join(' and ')} and discontinue {merchant(a.discontinue_id)}
@@ -69,11 +70,14 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
           aria-label={'Dismiss ' + safeText(item.title)}>Dismiss</button>
       </div>
     </article>
-  }
+}
 
+export function RecommendationList({ report, reference, ...options }: Props) {
+  const { dismissed } = options
+  const render = (item: Insight) => <Recommendation key={item.recommendation_id} item={item} {...options}/>
   return <>
     <section className="panel insights">
-      <div className="row"><h2>Savings recommendations</h2>
+      <div className="row"><h2 id="subscription-recommendations">Savings recommendations</h2>
         <button type="button" className="link" onClick={() => document.getElementById('plan-editor')?.focus()}>Build your savings plan</button></div>
       {report.recommendations.map(render)}
       {!report.recommendations.some(i => !dismissed.includes(i.recommendation_id)) && <p>No further recommendations for this review.</p>}
@@ -82,7 +86,7 @@ export function RecommendationList({ report, ids, choices, setChoice, dismissed,
       {report.warnings.map((warning, i) => <p key={i}>{safeText(warning)}</p>)}
     </section>
     {report.alerts.length > 0 && <details className="panel insights">
-      <summary>Estimated renewals and payment alerts ({report.alerts.filter(a => !dismissed.includes(a.recommendation_id)).length})</summary>
+      <summary id="subscription-renewals">Estimated renewals and payment alerts ({report.alerts.filter(a => !dismissed.includes(a.recommendation_id)).length})</summary>
       <p>Estimates as of {displayDate(reference)}. Dates and amounts may have changed.</p>
       {report.alerts.map(render)}
     </details>}
