@@ -1,14 +1,17 @@
 import { createContext, useContext, useState } from 'react'
+import { useReview } from '../reviews/ReviewProvider'
+import type { ReportedStatus as Status } from '../reviews/reviewState'
 import { CircleHelp } from 'lucide-react'
 import { eligible, inr, merchant, paise, protectedId } from './format'
 import type { Candidate, Choices, Review } from './types'
+import { useReviewTarget } from '../dashboard/reviewNavigation'
 
 const labels = {
   planned: 'Cancellation planned',
   requested: 'Cancellation requested',
   completed: 'Cancellation reported as completed',
 }
-type Status = keyof typeof labels
+
 type Reports = Map<string, Status>
 const actions = {
   planned: 'Continue cancellation for',
@@ -17,35 +20,39 @@ const actions = {
 }
 
 export function useTracking() {
-  const [reports, setReports] = useState<Reports>(new Map())
+  const { current: { reports }, update } = useReview('subscriptions')
   const [selected, select] = useState('')
   function mark(id: string, status?: Status) {
-    setReports(previous => {
-      const next = new Map(previous)
+    update(prev => {
+      const next = new Map(prev.reports)
       if (status) next.set(id, status)
       else next.delete(id)
-      return next
+      return { reports: next }
     })
   }
   function clear() {
     select('')
-    setReports(new Map())
+    update({ reports: new Map() })
   }
   function reconcile(previous: Candidate[], review: Review) {
     const records = review.complete && review.analysis ? eligible(review.analysis) : []
-    const retained: Reports = new Map()
     // Require the same normalized identity and original evidence, even after amount edits.
     const evidence = (c: Candidate) => JSON.stringify(c.observations.map(t =>
       [t.document_id, t.transaction_id, t.page, t.excerpt]).sort())
-    reports.forEach((status, id) => {
-      const old = previous.find(c => c.subscription_id === id)
-      const next = records.find(c => c.subscription_id === id)
-      if (old && next && old.merchant.key === next.merchant.key &&
-          old.merchant.category === next.merchant.category && evidence(old) === evidence(next)) {
-        retained.set(id, status)
-      }
-    })
-    setReports(retained)
+    const retainedFor = (current: ReadonlyMap<string, Status>) => {
+      const retained: Reports = new Map()
+      current.forEach((status, id) => {
+        const old = previous.find(c => c.subscription_id === id)
+        const next = records.find(c => c.subscription_id === id)
+        if (old && next && old.merchant.key === next.merchant.key &&
+            old.merchant.category === next.merchant.category && evidence(old) === evidence(next)) {
+          retained.set(id, status)
+        }
+      })
+      return retained
+    }
+    const retained = retainedFor(reports)
+    update(prev => ({ reports: retainedFor(prev.reports) }))
     return retained.size !== reports.size
   }
   return { selected, select, reports, mark, clear, reconcile }
@@ -120,12 +127,21 @@ function total(records: Candidate[], field: 'annual_projection' | 'normalized_mo
   return inr(String(sum / 100n) + '.' + String(sum % 100n).padStart(2, '0'))
 }
 
+function TrackedSubscription({ id, disabled, undo }: { id: string; disabled: boolean; undo: () => void }) {
+  const target = useReviewTarget('tracking:' + id)
+  return <div className="row" ref={target}>{merchant(id)}
+    <button className="link" disabled={disabled} aria-label={'Undo status for ' + merchant(id)} onClick={undo}>
+      Undo status
+    </button>
+  </div>
+}
+
 export function TrackingSummary() {
   const { records, tracking, disabled } = useContext(CancellationContext)!
   if (!tracking.reports.size) return null
   const byId = new Map(records.map(c => [c.subscription_id, c]))
   return <section className="panel" aria-label="Cancellation tracking">
-    <h2>Cancellation tracking</h2>
+    <h2 id="subscription-tracking">Cancellation tracking</h2>
     <p>Tracking lasts for this review session. Reported cancellations do not change your spending
       estimates or savings plan. Actual savings are unverified.</p>
     {Object.entries(labels).map(([status, label]) => {
@@ -134,9 +150,8 @@ export function TrackingSummary() {
         <h3><span className="report-badge" data-status={status}>{label} ({group.length})</span></h3>
         <p>Monthly equivalent <strong>{total(group, 'normalized_monthly_estimate')}</strong>
           {' · '}Annualized cost <strong>{total(group, 'annual_projection')}</strong></p>
-        {group.map(({subscription_id: id}) => <div className="row" key={id}>{merchant(id)}
-          <button className="link" disabled={disabled} aria-label={'Undo status for ' + merchant(id)}
-            onClick={() => tracking.mark(id)}>Undo status</button></div>)}
+        {group.map(({subscription_id: id}) =>
+          <TrackedSubscription key={id} id={id} disabled={disabled} undo={() => tracking.mark(id)}/>)}
       </div>
     })}
   </section>

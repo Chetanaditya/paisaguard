@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useReview, useReviews } from './features/reviews/ReviewProvider'
+import { ClearReview } from './features/reviews/ReviewControls'
+import { buildFinancialOverview } from './features/dashboard/financialOverview'
+import { Dashboard, DashboardWelcome } from './features/dashboard/Dashboard'
+import { OverviewLink, reviewReferenceDate, serviceHref as hrefFor, useDashboardNavigation, type Route as RouteId } from './features/dashboard/reviewNavigation'
+import type { Reviews } from './features/reviews/reviewState'
 import SubscriptionPage from './features/subscriptions/SubscriptionPage'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
-  ArrowRight,
   BadgeCheck,
   Calculator,
   Check,
@@ -12,7 +17,6 @@ import {
   Clock,
   Copy,
   FileText,
-  Inbox,
   Info,
   LayoutGrid,
   Menu,
@@ -49,13 +53,10 @@ import {
 /* browser back button works without a router dependency.            */
 /* ------------------------------------------------------------------ */
 
-type RouteId = 'overview' | 'offers' | 'bills' | 'subscriptions'
-
 interface Service {
   id: Exclude<RouteId, 'overview'>
   title: string
   tagline: string
-  description: string
   icon: LucideIcon
 }
 
@@ -64,24 +65,18 @@ const SERVICES: Service[] = [
     id: 'offers',
     title: 'Offer Intelligence',
     tagline: 'Compare before you buy.',
-    description:
-      'Check whether a deal is genuinely a good price, or whether hidden costs make it more expensive than it looks.',
     icon: Tag,
   },
   {
     id: 'bills',
     title: 'Bill Intelligence',
     tagline: 'Verify before you pay.',
-    description:
-      'Check a utility, telecom or card bill for overcharges, duplicates or plan mismatches before you pay it.',
     icon: ReceiptText,
   },
   {
     id: 'subscriptions',
     title: 'Subscription Intelligence',
     tagline: 'Review recurring spending.',
-    description:
-      'Track recurring payments, spot price changes and explore a savings plan that respects your priorities.',
     icon: Repeat,
   },
 ]
@@ -95,23 +90,6 @@ const NAV_ITEMS: { id: RouteId; label: string; shortLabel: string; icon: LucideI
     icon: s.icon,
   })),
 ]
-
-function routeFromHash(): RouteId {
-  switch (window.location.hash) {
-    case '#/offers':
-      return 'offers'
-    case '#/bills':
-      return 'bills'
-    case '#/subscriptions':
-      return 'subscriptions'
-    default:
-      return 'overview'
-  }
-}
-
-function hrefFor(id: RouteId): string {
-  return id === 'overview' ? '#/' : `#/${id}`
-}
 
 function titleFor(id: RouteId): string {
   if (id === 'overview') return 'Overview'
@@ -189,15 +167,8 @@ function Logo({ collapsed = false }: { collapsed?: boolean }) {
 /* Shell: sidebar (desktop), top bar, mobile drawer + bottom tabs   */
 /* ------------------------------------------------------------------ */
 
-function Sidebar() {
+function Sidebar({ route }: { route: RouteId }) {
   const [collapsed, setCollapsed] = useState(false)
-  const [route, setRoute] = useState<RouteId>(() => routeFromHash())
-
-  useEffect(() => {
-    const onChange = () => setRoute(routeFromHash())
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [])
 
   return (
     <aside
@@ -251,8 +222,8 @@ function TopBar({
   backendStatus: BackendStatus
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-surface">
-      <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+    <header data-app-header className="sticky top-0 z-30 border-b border-border bg-surface">
+      <div className="mx-auto flex h-16 max-w-5xl items-center gap-3 px-4 max-[360px]:gap-1.5 max-[360px]:px-2 sm:px-6 lg:px-8">
         <button
           type="button"
           onClick={onMenu}
@@ -356,9 +327,25 @@ function MobileDrawer({
 }
 
 function BottomNav({ route }: { route: RouteId }) {
+  const navRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const root = document.documentElement
+    const measure = () => root.style.setProperty('--app-nav-height', nav.getBoundingClientRect().height + 'px')
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(nav, { box: 'border-box' })
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--app-nav-height')
+    }
+  }, [])
   return (
     <nav
       aria-label="Primary mobile"
+      data-app-bottom-nav
+      ref={navRef}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <div className="grid grid-cols-4">
@@ -389,86 +376,17 @@ function BottomNav({ route }: { route: RouteId }) {
 /* Pages                                                              */
 /* ------------------------------------------------------------------ */
 
-function scrollToServices() {
-  document.getElementById('services')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-function OverviewPage() {
-  return (
-    <div className="flex flex-col gap-8">
-      <section aria-labelledby="welcome-heading">
-        <h1 id="welcome-heading" className="text-2xl font-semibold leading-snug text-foreground">
-          Think before you spend.
-        </h1>
-        <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
-          Compare an offer before you buy, verify a bill before you pay, or review recurring
-          payments for savings opportunities. Choose a service to get started.
-        </p>
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-          <button type="button" onClick={scrollToServices} className={btnPrimary}>
-            Start a new review
-          </button>
-        </div>
-      </section>
-
-      <section aria-labelledby="active-reviews-heading" className={cardClass}>
-        <h2 id="active-reviews-heading" className="text-lg font-semibold text-foreground">
-          Active reviews
-        </h2>
-        <div
-          data-testid="active-reviews-empty"
-          className="mt-4 flex flex-col items-start gap-3"
-        >
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-background text-muted">
-            <Inbox size={22} aria-hidden="true" />
-          </span>
-          <p className="font-medium text-foreground">No active reviews yet.</p>
-          <p className="max-w-prose text-sm leading-relaxed text-muted">
-            When you start a review, it will appear here with its finding and supporting evidence.
-          </p>
-          <button
-            type="button"
-            onClick={scrollToServices}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-background"
-          >
-            Browse the services
-            <ArrowRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      </section>
-
-      <section id="services" aria-labelledby="services-heading" className="scroll-mt-24">
-        <h2 id="services-heading" className="text-xl font-semibold text-foreground">
-          Start a review
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Three services, one goal: no rupee spent without a second look.
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {SERVICES.map((service) => {
-            const Icon = service.icon
-            return (
-              <article key={service.id} data-testid={`service-card-${service.id}`} className={cardClass}>
-                <span className="flex h-11 w-11 items-center justify-center rounded-md bg-background text-primary">
-                  <Icon size={22} aria-hidden="true" />
-                </span>
-                <h3 className="mt-4 text-lg font-semibold text-foreground">{service.title}</h3>
-                <p className="mt-1 text-sm font-medium text-primary">{service.tagline}</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{service.description}</p>
-                <a
-                  href={hrefFor(service.id)}
-                  className="mt-4 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-background"
-                >
-                  Open {service.title.replace(' Intelligence', '')} Intelligence
-                  <ArrowRight size={16} aria-hidden="true" />
-                </a>
-              </article>
-            )
-          })}
-        </div>
-      </section>
-    </div>
-  )
+function OverviewPage({ expanded, setExpanded }: { expanded: boolean; setExpanded: (value: boolean) => void }) {
+  const { state } = useReviews()
+  const [referenceDate, setDate] = useState(reviewReferenceDate)
+  useEffect(() => {
+    const timer = window.setInterval(() => setDate(reviewReferenceDate()), 60000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const overview = useMemo(() => buildFinancialOverview(state, { referenceDate }), [state, referenceDate])
+  return overview.reviews.some(review => review.status !== 'empty')
+    ? <Dashboard overview={overview} services={SERVICES} hrefFor={hrefFor} expanded={expanded} setExpanded={setExpanded}/>
+    : <DashboardWelcome services={SERVICES} hrefFor={hrefFor} />
 }
 
 /* ------------------------------------------------------------------ */
@@ -508,11 +426,8 @@ function formatINR(value: string | null): string {
   return Number.isFinite(amount) ? inrFormatter.format(amount) : '—'
 }
 
-function cloneOffer(offer: ExtractedOffer): ExtractedOffer {
-  return JSON.parse(JSON.stringify(offer)) as ExtractedOffer
-}
 
-type OfferSlotState = { file: File | null; error: string | null; dragOver: boolean }
+type OfferSlotState = { file: File | null; error: string | null }
 
 function OfferSlot({
   label,
@@ -527,30 +442,31 @@ function OfferSlot({
   onPick: (file: File) => void
   onRemove: () => void
 }) {
+  const [drag, setDrag] = useState(false)
   const inputId = `offer-file-${label.toLowerCase().replace(/\s+/g, '-')}`
   return (
     <div
       data-testid={`offer-slot-${label}`}
       onDragOver={(e) => {
         e.preventDefault()
-        if (!disabled) onPickDragChange(label, true)
+        if (!disabled) setDrag(true)
       }}
-      onDragLeave={() => onPickDragChange(label, false)}
+      onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
         e.preventDefault()
-        onPickDragChange(label, false)
+        setDrag(false)
         const file = e.dataTransfer.files?.[0]
         if (file && !disabled) onPick(file)
       }}
       className={`flex flex-col gap-3 rounded-md border bg-surface p-5 shadow-sm transition-colors duration-150 ${
-        slot.dragOver ? 'border-primary bg-background' : 'border-border'
+        drag ? 'border-primary bg-background' : 'border-border'
       }`}
     >
       <div>
         <h3 className="text-lg font-semibold text-foreground">{label}</h3>
         <p className="mt-1 text-sm text-muted">
           PDF or image, up to {formatBytes(MAX_FILE_BYTES)}. Drag and drop it here, or choose a
-          file. Nothing is uploaded until you press Compare Offers.
+          file. Upload starts only when you submit both documents.
         </p>
       </div>
       {slot.file ? (
@@ -604,10 +520,44 @@ function OfferSlot({
   )
 }
 
-// Drag-highlight state lives in OfferPage; this bridge keeps OfferSlot presentational.
-let dragSetter: ((label: string, value: boolean) => void) | null = null
-function onPickDragChange(label: string, value: boolean) {
-  dragSetter?.(label, value)
+function usePairUploads(service: 'offers' | 'bills') {
+  const { current, update } = useReview(service)
+  const [slots, setSlots] = useState<[OfferSlotState, OfferSlotState]>(() => [
+    { file: current.retryFiles?.[0] ?? null, error: null },
+    { file: current.retryFiles?.[1] ?? null, error: null },
+  ])
+  const [submissionId, setSubmissionId] = useState(() => current.submissionId ?? crypto.randomUUID())
+  const pending = useRef(false)
+  const processing = current.busy === 'upload'
+  // A remounted page may have initialized its inputs from the active request.
+  useEffect(() => {
+    if (current.result) setSlots([{ file: null, error: null }, { file: null, error: null }])
+  }, [current.result])
+  // Release the synchronous guard once the shared busy flag clears.
+  useEffect(() => { if (!current.busy) pending.current = false }, [current.busy])
+
+  function change(which: 'a' | 'b', file: File | null) {
+    const error = file && validateOfferFile(file)
+    const next = { file: error ? null : file, error }
+    setSlots(([a, b]) => which === 'a' ? [next, b] : [a, next])
+    setSubmissionId(crypto.randomUUID())
+    update({ error: '', retryFiles: null, submissionId: undefined })
+  }
+  function start() {
+    const [a, b] = slots
+    if (pending.current || !a.file || !b.file || current.busy || current.result) return false
+    pending.current = true
+    update({ busy: 'upload', error: '', retryFiles: [a.file, b.file], submissionId })
+    return true
+  }
+  function fail(err: unknown) {
+    const timeout = err instanceof ApiRequestError && ['sarvam_poll_timeout', 'timeout'].includes(err.code)
+    update({ busy: '', error: timeout
+      ? 'Processing may still be underway. Retry with the same files to resume this submission.'
+      : 'Analysis failed. Check your files and connection before trying again.' })
+  }
+  return { slotA: slots[0], slotB: slots[1], pickFile: change, removeFile: (side: 'a' | 'b') => change(side, null),
+    processing, submissionId, start, fail }
 }
 
 type FindingT = OfferAnalysisResponse['findings'][number]
@@ -665,76 +615,23 @@ function evidenceTexts(evidence: Record<string, unknown> | null): string[] {
 }
 
 function OfferPage({ service }: { service: Service }) {
-  const [slotA, setSlotA] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
-  const [slotB, setSlotB] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
-  const [referencePrice, setReferencePrice] = useState('')
-  const [phase, setPhase] = useState<'idle' | 'processing' | 'done' | 'error'>('idle')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const [result, setResult] = useState<OfferAnalysisResponse | null>(null)
-  const [corrections, setCorrections] = useState<{ a: ExtractedOffer; b: ExtractedOffer } | null>(null)
-  const [recalculating, setRecalculating] = useState(false)
+  const { current, update } = useReview('offers')
+  const { result, corrections, original, error: errorMessage, referencePrice } = current
+  const { slotA, slotB, pickFile, removeFile, processing, submissionId, start, fail } = usePairUploads('offers')
   const [copied, setCopied] = useState(false)
-  const [submissionId, setSubmissionId] = useState(() => crypto.randomUUID())
-
-  dragSetter = (label, value) => {
-    const patch = (prev: OfferSlotState) => ({ ...prev, dragOver: value })
-    if (label === 'Offer A' || label === 'Service agreement') setSlotA(patch)
-    else setSlotB(patch)
-  }
-
-  const processing = phase === 'processing'
-  const canCompare = Boolean(slotA.file && slotB.file && !slotA.error && !slotB.error && !processing)
-
-  function pickFile(which: 'a' | 'b', file: File) {
-    const error = validateOfferFile(file)
-    const next: OfferSlotState = { file: error ? null : file, error, dragOver: false }
-    if (which === 'a') setSlotA(next)
-    else setSlotB(next)
-    setResult(null)
-    setCorrections(null)
-    setPhase('idle')
-    setErrorMessage(null)
-    setSubmissionId(crypto.randomUUID())
-  }
-
-  function removeFile(which: 'a' | 'b') {
-    const empty: OfferSlotState = { file: null, error: null, dragOver: false }
-    if (which === 'a') setSlotA(empty)
-    else setSlotB(empty)
-    setResult(null)
-    setCorrections(null)
-    setPhase('idle')
-    setErrorMessage(null)
-    setSubmissionId(crypto.randomUUID())
+  const recalculating = current.busy === 'edit'
+  const canCompare = Boolean(slotA.file && slotB.file && !current.busy)
+  function setCorrections(next: SetStateAction<Reviews['offers']['corrections']>) {
+    update(prev => ({ corrections: typeof next === 'function' ? next(prev.corrections) : next }))
   }
 
   async function handleCompare() {
-    if (!slotA.file || !slotB.file || processing) return
-    setPhase('processing')
-    setErrorMessage(null)
+    if (!slotA.file || !slotB.file || !start()) return
     try {
-      const response = await analyzeOffers(slotA.file, slotB.file, {
-        referenceCashPrice: referencePrice.trim() || undefined,
-        submissionId,
-      })
-      setResult(response)
-      setCorrections({
-        a: cloneOffer(response.offer_a.extracted),
-        b: cloneOffer(response.offer_b.extracted),
-      })
-      setPhase('done')
-    } catch (err) {
-      setPhase('error')
-      if (err instanceof ApiRequestError) {
-        const pollHint =
-          err.code === 'sarvam_poll_timeout'
-            ? ' Press Compare Offers again with the same files — processing resumes instead of resubmitting the documents.'
-            : ''
-        setErrorMessage(`${err.message}${pollHint}`)
-      } else {
-        setErrorMessage('The comparison failed unexpectedly. Please try again.')
-      }
-    }
+      const response = await analyzeOffers(slotA.file, slotB.file, {referenceCashPrice: referencePrice.trim() || undefined, submissionId})
+      update({ original: response, result: response, analyzedAt: Date.now(), busy: '', retryFiles: null,
+        corrections: { a: response.offer_a.extracted, b: response.offer_b.extracted } })
+    } catch (err) { fail(err) }
   }
 
   function patchOffer(side: 'a' | 'b', patch: Partial<ExtractedOffer>) {
@@ -776,8 +673,7 @@ function OfferPage({ service }: { service: Service }) {
 
   async function handleRecalculate() {
     if (!corrections || recalculating) return
-    setRecalculating(true)
-    setErrorMessage(null)
+    update({ busy: 'edit', error: '' })
     try {
       const response = await recalculateOffers({
         offer_a: corrections.a,
@@ -785,23 +681,13 @@ function OfferPage({ service }: { service: Service }) {
         reference_cash_price: referencePrice.trim() || null,
         // Preserve genuine document evidence across recalculation (OI-003);
         // corrected fields themselves are labelled user-provided, not verified.
-        source_evidence_a: result?.offer_a.source_evidence ?? null,
-        source_evidence_b: result?.offer_b.source_evidence ?? null,
+        source_evidence_a: original?.offer_a.source_evidence ?? null,
+        source_evidence_b: original?.offer_b.source_evidence ?? null,
       })
-      setResult(response)
-      setCorrections({
-        a: cloneOffer(response.offer_a.extracted),
-        b: cloneOffer(response.offer_b.extracted),
-      })
+      update({ result: response, busy: '', corrections: { a: response.offer_a.extracted, b: response.offer_b.extracted } })
       setCopied(false)
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiRequestError
-          ? err.message
-          : 'Recalculation failed unexpectedly. Please try again.',
-      )
-    } finally {
-      setRecalculating(false)
+    } catch {
+      update({ busy: '', error: 'Could not recalculate. Check your entries and try again. Your previous results are still shown.' })
     }
   }
 
@@ -840,21 +726,24 @@ function OfferPage({ service }: { service: Service }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <a
-          href="#/"
+        <OverviewLink
           className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
         >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to overview
-        </a>
+        </OverviewLink>
         <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
         <p className="mt-1 text-base text-muted">{service.tagline}</p>
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-sm font-medium text-success">
           <Check size={16} aria-hidden="true" />
-          Available — analysis runs only when you press Compare Offers
+          {result ? 'Review kept in this tab' : 'Available — analysis runs only when you press Compare Offers'}
         </p>
       </div>
 
+      {(result || processing || current.error) && <div>
+        <ClearReview service="offers" label="Clear offer review" />
+      </div>}
+      {!result && <>
       <section aria-labelledby="offer-upload-heading" className="flex flex-col gap-4">
         <h2 id="offer-upload-heading" className="text-xl font-semibold text-foreground">
           Upload two quotations
@@ -874,25 +763,6 @@ function OfferPage({ service }: { service: Service }) {
             onPick={(f) => pickFile('b', f)}
             onRemove={() => removeFile('b')}
           />
-        </div>
-        <div className="max-w-md">
-          <label htmlFor="reference-cash-price" className={labelClass}>
-            Reference cash price (optional)
-          </label>
-          <input
-            id="reference-cash-price"
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="e.g. 33000…"
-            value={referencePrice}
-            disabled={processing}
-            onChange={(e) => setReferencePrice(e.target.value)}
-            className={`${inputClass} tabular-nums`}
-          />
-          <p className="mt-1.5 text-sm text-muted">
-            Used only to show the extra cost of financing versus paying in cash.
-          </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <button
@@ -916,16 +786,30 @@ function OfferPage({ service }: { service: Service }) {
             minute.
           </p>
         )}
-        {phase === 'error' && errorMessage && (
-          <p
-            role="alert"
-            data-testid="offer-error"
-            className="rounded-md border border-error/40 bg-surface px-4 py-3 text-sm font-medium text-error"
-          >
-            {errorMessage}
-          </p>
-        )}
       </section>
+      </>}
+        <div className="max-w-md">
+          <label htmlFor="reference-cash-price" className={labelClass}>
+            Reference cash price (optional)
+          </label>
+          <input
+            id="reference-cash-price"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="e.g. 33000…"
+            value={referencePrice}
+            disabled={!!current.busy}
+            onChange={(e) => update({ referencePrice: e.target.value })}
+            className={`${inputClass} tabular-nums`}
+          />
+          <p className="mt-1.5 text-sm text-muted">
+            Used only to show the extra cost of financing versus paying in cash.
+          </p>
+        </div>
+      {errorMessage && <p role="alert" data-testid="offer-error" className="text-sm font-medium text-error">
+        {errorMessage}
+      </p>}
 
       {result && calcA && calcB && (
         <>
@@ -1135,7 +1019,7 @@ function OfferPage({ service }: { service: Service }) {
               Supporting document evidence
             </h2>
             {(['a', 'b'] as const).map((side) => {
-              const offerResult = side === 'a' ? result.offer_a : result.offer_b
+              const offerResult = side === 'a' ? (original ?? result).offer_a : (original ?? result).offer_b
               const texts = evidenceTexts(offerResult.source_evidence)
               return (
                 <details key={side} className="mt-4 border-t border-border-subtle pt-4 first:border-t-0 first:pt-0">
@@ -1369,9 +1253,6 @@ const CHARGE_STATUS_LABEL: Record<string, string> = {
   missing_from_invoice: 'Agreed, not billed',
 }
 
-function cloneJson<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T
-}
 
 function billDifference(row: BillAnalysisResponse['charge_comparison'][number]) {
   if (row.status === 'amount_conflict') return 'Conflicting prices'
@@ -1487,85 +1368,23 @@ function BillEvidence({ label, source }: { label: string; source: BillAnalysisRe
 }
 
 function BillPage({ service }: { service: Service }) {
-  const [slotA, setSlotA] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
-  const [slotB, setSlotB] = useState<OfferSlotState>({ file: null, error: null, dragOver: false })
-  const [phase, setPhase] = useState<'idle' | 'processing' | 'done' | 'error'>('idle')
-  const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  // Only the analysis response supplies document evidence. Edits and recalculation
-  // responses cannot replace the sources or introduce user-entered excerpts.
-  const [original, setOriginal] = useState<Pick<BillAnalysisResponse,
-    'agreement_evidence' | 'invoice_evidence'> | null>(null)
-  const [result, setResult] = useState<BillAnalysisResponse | null>(null)
-  const [corrections, setCorrections] = useState<{
-    agreement: ExtractedAgreement
-    invoice: ExtractedInvoice
-  } | null>(null)
-  const [recalculating, setRecalculating] = useState(false)
+  const { current, update } = useReview('bills')
+  const { result, corrections, original, error: errorMessage } = current
+  const { slotA, slotB, pickFile, removeFile, processing, submissionId, start, fail } = usePairUploads('bills')
   const [copied, setCopied] = useState(false)
-  const [submissionId, setSubmissionId] = useState(() => crypto.randomUUID())
-
-  dragSetter = (label, value) => {
-    const patch = (prev: OfferSlotState) => ({ ...prev, dragOver: value })
-    if (label === 'Service agreement') setSlotA(patch)
-    else setSlotB(patch)
-  }
-
-  const processing = phase === 'processing'
-  const canAnalyze = Boolean(slotA.file && slotB.file && !slotA.error && !slotB.error && !processing)
-
-  function pickFile(which: 'a' | 'b', file: File) {
-    const error = validateOfferFile(file)
-    const next: OfferSlotState = { file: error ? null : file, error, dragOver: false }
-    if (which === 'a') setSlotA(next)
-    else setSlotB(next)
-    setOriginal(null)
-    setResult(null)
-    setCorrections(null)
-    setPhase('idle')
-    setErrorMessage(null)
-    setSubmissionId(crypto.randomUUID())
-  }
-
-  function removeFile(which: 'a' | 'b') {
-    const empty: OfferSlotState = { file: null, error: null, dragOver: false }
-    if (which === 'a') setSlotA(empty)
-    else setSlotB(empty)
-    setOriginal(null)
-    setResult(null)
-    setCorrections(null)
-    setPhase('idle')
-    setErrorMessage(null)
-    setSubmissionId(crypto.randomUUID())
+  const recalculating = current.busy === 'edit'
+  const canAnalyze = Boolean(slotA.file && slotB.file && !current.busy)
+  function setCorrections(next: SetStateAction<Reviews['bills']['corrections']>) {
+    update(prev => ({ corrections: typeof next === 'function' ? next(prev.corrections) : next }))
   }
 
   async function handleAnalyze() {
-    if (!slotA.file || !slotB.file || processing) return
-    setPhase('processing')
-    setErrorMessage(null)
+    if (!slotA.file || !slotB.file || !start()) return
     try {
       const response = await analyzeBill(slotA.file, slotB.file, { submissionId })
-      setOriginal({
-        agreement_evidence: response.agreement_evidence,
-        invoice_evidence: response.invoice_evidence,
-      })
-      setResult(response)
-      setCorrections({
-        agreement: cloneJson(response.agreement),
-        invoice: cloneJson(response.invoice),
-      })
-      setPhase('done')
-    } catch (err) {
-      setPhase('error')
-      if (err instanceof ApiRequestError) {
-        const pollHint =
-          err.code === 'sarvam_poll_timeout'
-            ? ' Press Analyze Bill again with the same files — processing resumes instead of resubmitting the documents.'
-            : ''
-        setErrorMessage(`${err.message}${pollHint}`)
-      } else {
-        setErrorMessage('The bill analysis failed unexpectedly. Please try again.')
-      }
-    }
+      update({ original: response, result: response, analyzedAt: Date.now(), busy: '', retryFiles: null,
+        corrections: { agreement: response.agreement, invoice: response.invoice } })
+    } catch (err) { fail(err) }
   }
 
   function patchAgreement(patch: Partial<ExtractedAgreement>) {
@@ -1631,8 +1450,7 @@ function BillPage({ service }: { service: Service }) {
 
   async function handleRecalculate() {
     if (!corrections || recalculating) return
-    setRecalculating(true)
-    setErrorMessage(null)
+    update({ busy: 'edit', error: '' })
     try {
       const response = await recalculateBill({
         agreement: corrections.agreement,
@@ -1640,20 +1458,10 @@ function BillPage({ service }: { service: Service }) {
         source_evidence_a: original?.agreement_evidence ?? null,
         source_evidence_b: original?.invoice_evidence ?? null,
       })
-      setResult(response)
-      setCorrections({
-        agreement: cloneJson(response.agreement),
-        invoice: cloneJson(response.invoice),
-      })
+      update({ result: response, busy: '', corrections: { agreement: response.agreement, invoice: response.invoice } })
       setCopied(false)
-    } catch (err) {
-      setErrorMessage(
-        err instanceof ApiRequestError
-          ? err.message
-          : 'Recalculation failed unexpectedly. Please try again.',
-      )
-    } finally {
-      setRecalculating(false)
+    } catch {
+      update({ busy: '', error: 'Could not recalculate. Check your entries and try again. Your previous results are still shown.' })
     }
   }
 
@@ -1673,21 +1481,24 @@ function BillPage({ service }: { service: Service }) {
   return (
     <div className="bill-page flex flex-col gap-6">
       <div>
-        <a
-          href="#/"
+        <OverviewLink
           className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-primary transition-colors duration-150 hover:bg-surface"
         >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to overview
-        </a>
+        </OverviewLink>
         <h1 className="mt-2 text-2xl font-semibold leading-snug text-foreground">{service.title}</h1>
         <p className="mt-1 text-base text-muted">{service.tagline}</p>
         <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-success/40 bg-surface px-3 py-1.5 text-sm font-medium text-success">
           <Check size={16} aria-hidden="true" />
-          Available — analysis runs only when you press Analyze Bill
+          {result ? 'Review kept in this tab' : 'Available — analysis runs only when you press Analyze Bill'}
         </p>
       </div>
 
+      {(result || processing || current.error) && <div>
+        <ClearReview service="bills" label="Clear bill review" />
+      </div>}
+      {!result && <>
       <section aria-labelledby="bill-upload-heading" className="flex flex-col gap-4">
         <h2 id="bill-upload-heading" className="text-xl font-semibold text-foreground">
           Upload agreement and invoice
@@ -1730,16 +1541,11 @@ function BillPage({ service }: { service: Service }) {
             agreement. This can take a minute.
           </p>
         )}
-        {phase === 'error' && errorMessage && (
-          <p
-            role="alert"
-            data-testid="bill-error"
-            className="rounded-md border border-error/40 bg-surface px-4 py-3 text-sm font-medium text-error"
-          >
-            {errorMessage}
-          </p>
-        )}
       </section>
+      </>}
+      {errorMessage && <p role="alert" data-testid="bill-error" className="text-sm font-medium text-error">
+        {errorMessage}
+      </p>}
 
       {result && summary && (
         <>
@@ -2057,6 +1863,12 @@ function BillPage({ service }: { service: Service }) {
             <h2 id="bill-evidence-heading" className="text-lg font-semibold text-foreground">
               Supporting document evidence
             </h2>
+            {original && <details className="mt-4 text-sm text-muted">
+              <summary className="min-h-11 cursor-pointer font-semibold text-primary">Original agreement figures</summary>
+              <p>Monthly plan charge · {formatINR(original.agreement.monthly_plan_charge)}</p>
+              {original.agreement.agreed_charges.map((charge, index) =>
+                <p key={index}>{charge.label} · {formatINR(charge.amount)}</p>)}
+            </details>}
             <BillEvidence label="Service agreement" source={original?.agreement_evidence ?? null} />
             <BillEvidence label="Current invoice" source={original?.invoice_evidence ?? null} />
           </section>
@@ -2189,7 +2001,9 @@ function BillChargeRows({
 /* ------------------------------------------------------------------ */
 
 export default function App() {
-  const [route, setRoute] = useState<RouteId>(() => routeFromHash())
+  const { state } = useReviews()
+  const navigation = useDashboardNavigation(state)
+  const { route, entry } = navigation
   const [menuOpen, setMenuOpen] = useState(false)
   const [backendStatus, setBackendStatus] = useState<BackendStatus>('checking')
   const [healthAttempt, setHealthAttempt] = useState(0)
@@ -2212,15 +2026,7 @@ export default function App() {
     }
   }, [healthAttempt])
 
-  useEffect(() => {
-    const onChange = () => {
-      setRoute(routeFromHash())
-      setMenuOpen(false)
-      window.scrollTo({ top: 0 })
-    }
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [])
+  useEffect(() => { setMenuOpen(false) }, [route, entry])
 
   useEffect(() => {
     document.title = `${titleFor(route)} — PaisaGuard`
@@ -2229,15 +2035,20 @@ export default function App() {
   const service = SERVICES.find((s) => s.id === route)
 
   return (
+    <navigation.Provider value={navigation.controls}>
     <div className="flex min-h-screen bg-background">
       <a
         href="#main-content"
+        onClick={event => {
+          event.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-white"
       >
         Skip to main content
       </a>
 
-      <Sidebar />
+      <Sidebar route={route} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
@@ -2249,16 +2060,17 @@ export default function App() {
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-28 sm:px-6 lg:px-8 lg:pb-10"
+          className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:pb-10"
         >
           <motion.div
-            key={route}
+            key={route === 'overview' ? route : state[route].id}
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.25, ease: [0.25, 1, 0.5, 1] }}
           >
+            {navigation.notice && <p role="status" className="mb-4 text-sm text-muted">{navigation.notice}</p>}
             {route === 'overview' || !service ? (
-              <OverviewPage />
+              <OverviewPage expanded={navigation.expanded} setExpanded={navigation.setExpanded} />
             ) : route === 'offers' ? (
               <OfferPage service={service} />
             ) : route === 'bills' ? (
@@ -2273,8 +2085,10 @@ export default function App() {
         </main>
 
         <footer className="border-t border-border-subtle bg-surface">
-          <div className="mx-auto flex max-w-5xl flex-col gap-1 px-4 py-4 pb-24 text-xs text-muted sm:px-6 lg:px-8 lg:pb-4">
+          <div className="app-footer-content mx-auto flex max-w-5xl flex-col gap-1 px-4 pt-4 text-xs text-muted sm:px-6 lg:px-8">
             <p className="font-medium text-foreground">PaisaGuard — Think before you spend.</p>
+            <p>Your reviews are kept in memory while you use PaisaGuard. Refreshing or closing this page clears the reviews shown here.</p>
+            <ClearReview service="all" label="Clear all financial reviews" />
             <p>
               Estimates are based on the documents you provide.
             </p>
@@ -2285,5 +2099,6 @@ export default function App() {
       <MobileDrawer open={menuOpen} route={route} onClose={() => setMenuOpen(false)} />
       <BottomNav route={route} />
     </div>
+    </navigation.Provider>
   )
 }

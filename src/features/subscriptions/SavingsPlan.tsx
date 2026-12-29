@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useReview } from '../reviews/ReviewProvider'
+import { ApiRequestError } from '../../api'
 import { inr, merchant, paise, protectedId, safeText } from './format'
 import { CancelAction } from './CancellationTracking'
-import { simulate } from './api'
+import { message, simulate } from './api'
 import type { Candidate, Choices, Plan, Simulation } from './types'
 
 function monthlyReduction(value: Simulation) {
@@ -66,28 +67,26 @@ interface Props {
   records: Candidate[]
   choices: Choices
   plan: Plan | null
-  failure: (e: unknown) => void
 }
 
-export function SavingsSimulator({ analysisId, records, choices, plan, failure }: Props) {
-  const [selected, setSelected] = useState(plan?.selected_ids || [])
-  const [value, setValue] = useState<Simulation | null>(plan)
-  const [waiting, setWaiting] = useState(false)
-  const sequence = useRef(0)
-  useEffect(() => () => { sequence.current++ }, [])
+export function SavingsSimulator({ analysisId, records, choices, plan }: Props) {
+  const { current, update } = useReview('subscriptions')
+  const { selected, value, request: waiting } = current.simulator ??
+    { selected: plan?.selected_ids ?? [], value: plan, request: undefined }
   async function toggle(id: string) {
     const next = selected.includes(id) ? selected.filter(k => k !== id) : [...selected, id]
-    setSelected(next)
-    setWaiting(true)
-    setValue(null)
-    const current = ++sequence.current
+    const request = crypto.randomUUID()
+    update({ simulator: { selected: next, value: null, request }, error: '' })
     try {
       const result = await simulate(analysisId, next)
-      if (sequence.current === current) setValue(result)
+      update(prev => prev.simulator?.request === request && !prev.expired && !prev.busy &&
+        prev.result?.analysis_id === analysisId
+        ? { simulator: { selected: next, value: result } } : null)
     } catch (error) {
-      if (sequence.current === current) failure(error)
-    } finally {
-      if (sequence.current === current) setWaiting(false)
+      const expired = error instanceof ApiRequestError && ['unknown_session', 'unknown_analysis'].includes(error.code)
+      update(prev => prev.simulator?.request === request && !prev.expired && !prev.busy &&
+        prev.result?.analysis_id === analysisId
+        ? { simulator: { selected: next, value: null }, error: message(error), expired } : null)
     }
   }
   return <details className="panel">

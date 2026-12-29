@@ -89,6 +89,7 @@ function Instructions({ data }: { data: Assistance }) {
     </details>
     <Draft text={data.cancellation_request} />
     <CancellationStatus id={data.subscription_id} />
+    <p className="check-line">{safeText(data.disclaimer)}</p>
     <p className="check-line">PaisaGuard provides guidance only. It does not cancel subscriptions
       or change payment mandates.</p>
   </>

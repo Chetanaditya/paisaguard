@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useReview } from '../reviews/ReviewProvider'
 import { displayDate, inr, safeText } from './format'
-import type { DocumentResult, Statement, Transaction, Upload } from './types'
+import type { DocumentResult, Statement, Transaction } from './types'
 
 const statuses = { complete: 'Verified', partial: 'Needs review', failed: 'Processing interrupted', insufficient_evidence: 'Insufficient evidence' }
 
@@ -13,11 +13,11 @@ function explanation(text: string) {
   return safeText(text)
 }
 
-export function Diagnostics({ docs, files, warnings }: {docs: DocumentResult[]; files: Upload[]; warnings: string[]}) {
+export function Diagnostics({ docs, files, warnings }: {docs: DocumentResult[]; files: string[]; warnings: string[]}) {
   return <section className="panel">
     <h2>Statement checks</h2>
     {docs.map((d, i) => <div key={d.document_id} className="check-line">
-      <div className="row"><strong>{safeText(files[i]?.file.name || 'Statement ' + (i + 1))}</strong>
+      <div className="row"><strong>{safeText(files[i] || 'Statement ' + (i + 1))}</strong>
         <span className={d.status === 'complete' ? 'text-success' : 'text-warning'}>{statuses[d.status]}</span></div>
       <p>{d.extracted_count} transactions extracted · {d.verified_source_count} verified</p>
       {d.blocking_reasons.map((r, j) => <p key={j} className="text-error">{explanation(r)}</p>)}
@@ -46,11 +46,11 @@ function EvidenceText({ text }: {text: string}) {
   })}</>
 }
 
-export function StatementEvidence({ docs, files }: {docs: DocumentResult[]; files: Upload[]}) {
+export function StatementEvidence({ docs, files }: {docs: DocumentResult[]; files: string[]}) {
   return <section className="panel">
     <h2>Original evidence</h2>
     {docs.map((doc, i) => <details key={doc.document_id}>
-      <summary>{safeText(files[i]?.file.name || 'Statement ' + (i + 1))}</summary>
+      <summary>{safeText(files[i] || 'Statement ' + (i + 1))}</summary>
       {!doc.evidence.length && <p>No original text available.</p>}
       {doc.evidence.map((b, j) => <div key={j} className="my-3">
         {b.page && <strong>Page {b.page} · Extract {j + 1}</strong>}
@@ -67,14 +67,18 @@ interface Props {
 }
 
 export function TransactionCorrections({ docs, save, busy }: Props) {
-  const [draft, setDraft] = useState(() => docs.map(({ start, end, transactions }) => ({ start, end, transactions })))
+  const { current, update } = useReview('subscriptions')
+  const draft = current.draft ?? docs.map(({ start, end, transactions }) => ({ start, end, transactions }))
   function edit(i: number, j: number, patch: Partial<Transaction>) {
-    setDraft(prev => prev.map((s, index) => index === i ? {
-      ...s, transactions: s.transactions.map((t, k) => k === j ? { ...t, ...patch } : t),
-    } : s))
+    update(prev => {
+      const base = prev.draft ?? docs.map(({ start, end, transactions }) => ({ start, end, transactions }))
+      return { draft: base.map((s, index) => index === i ? {
+        ...s, transactions: s.transactions.map((t, k) => k === j ? { ...t, ...patch } : t),
+      } : s) }
+    })
   }
   return <details className="panel">
-    <summary>Review and correct transactions</summary>
+    <summary id="transaction-corrections">Review and correct transactions</summary>
     <p>Edits update this review only. Your original statement text stays available below.</p>
     <form onSubmit={e => { e.preventDefault(); save(draft) }}>
       <fieldset disabled={busy}>

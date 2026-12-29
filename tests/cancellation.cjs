@@ -8,7 +8,8 @@ let origin
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 async function verify(browser, width) {
-  const p = await browser.newPage({ viewport: { width, height: width === 768 ? 1024 : 850 } })
+  const context = await browser.newContext({ viewport: { width, height: width === 768 ? 1024 : 850 } })
+  const p = await context.newPage()
   p.setDefaultTimeout(10000)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
@@ -269,6 +270,17 @@ async function verify(browser, width) {
     await open('Amazon Prime')
     await complete()
     await has(summary,'completed (2)','₹898.00','₹10,776.00','Actual savings are unverified')
+    const sibling = await p.context().newPage()
+    try {
+      await sibling.route('**/*',r=>{
+        const url=new URL(r.request().url())
+        if (url.pathname==='/api/health') return r.fulfill({json:{status:'ok'}})
+        return url.origin===origin && !url.pathname.startsWith('/api/') ? r.continue() : r.abort()
+      })
+      await sibling.goto(origin+'/#/subscriptions')
+      await sibling.getByRole('button',{name:'Analyse Subscriptions'}).waitFor()
+      assert.equal(await sibling.locator('.overview,[aria-label="Cancellation tracking"]').count(),0)
+    } finally { await sibling.close() }
     await has(loc('.insights .check-line').filter({hasText:'discontinue Amazon Prime'}).first(),
       'View or update status for Amazon Prime')
     await has(overview,'₹2,215.00','₹26,580.00','₹6,445.00')
@@ -303,6 +315,10 @@ async function verify(browser, width) {
     await status.selectOption('planned')
     await close()
     await btn('Start a new review').click()
+    await btn('Cancel').click()
+    await has(summary,'Cancellation planned (1)')
+    await btn('Start a new review').click()
+    await btn('Clear').click()
     await review()
     for (failure of ['network','offline','invalid_selection','incomplete_review','unknown_analysis','unknown_session']) {
       const count = calls.length
@@ -311,6 +327,7 @@ async function verify(browser, width) {
         await text(p,'review has expired')
         assert.ok(await action('Canva Pro').isDisabled())
         await btn('Start a new review').click()
+        await btn('Clear').click()
         if (failure==='unknown_analysis') await review()
       } else {
         await dialog.getByRole('alert').waitFor()
@@ -334,7 +351,7 @@ async function verify(browser, width) {
   } catch(e) {
     console.log((await loc('body').innerText()).slice(0,400),calls.slice(-5))
     throw e
-  } finally { await p.close() }
+  } finally { await context.close() }
 }
 
 ;(async () => {

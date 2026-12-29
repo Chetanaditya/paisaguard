@@ -4,7 +4,8 @@ const assert = require('node:assert/strict')
 const { spawn } = require('node:child_process')
 const { once } = require('node:events')
 const { join } = require('node:path')
-const origin = 'http://127.0.0.1:5197'
+const frontendPort = Number(process.argv[5] ?? 5197)
+const origin = 'http://127.0.0.1:' + frontendPort
 const path = 'audits/sarvam/fixtures/fixture_'
 const shots = process.argv[3]
 const capture = async (p, name) => {
@@ -21,12 +22,13 @@ async function run() {
     const api = 'http://127.0.0.1:'+port
     vite = await (await import('vite')).createServer({
       envFile:false, define:{'import.meta.env.VITE_API_URL':JSON.stringify(api)},
-      server:{host:'127.0.0.1',port:5197,strictPort:true,hmr:false},
+      server:{host:'127.0.0.1',port:frontendPort,strictPort:true,hmr:false},
     })
     await vite.listen()
     browser = await chromium.launch({channel:'chrome'})
     async function page(route, width=1366) {
-      const p = await browser.newPage({viewport:{width,height:width===768?1024:850}})
+      const height = {320:700, 390:844, 412:915, 768:1024}[width] ?? 850
+      const p = await browser.newPage({viewport:{width,height}})
       p.setDefaultTimeout(8000)
       await p.context().route('**/*',r => [api,origin].includes(new URL(r.request().url()).origin)
         ? r.continue() : r.abort())
@@ -43,9 +45,29 @@ async function run() {
       catch(e) { console.error('FAIL',label,e.message.slice(0,500),e.stack.split('\n').find(x=>x.includes('integration.cjs:'))); failures.push(label) }
     }
     const counts = () => fetch(api+'/qa/counts').then(r=>r.json())
-    await check('offers',()=>otherService(page,'offers'))
-    await check('bills',()=>otherService(page,'bills'))
-    await check('subscriptions',()=>subscriptions(page,api,counts))
+    if (process.argv[4] === 'mobile-audit') {
+      await require('./mobile-navigation.cjs')({page,submit,has,path,shots})
+      console.log('Mobile audit fake SDK counters:', await counts())
+      return
+    }
+    const isolated = process.argv[4] === 'dashboard'
+    const navigationOnly = process.argv[4] === 'navigation'
+    const serviceChecks = process.argv[4] === 'services'
+    const singleWidth = Number(process.argv[4])
+    if (!singleWidth && !isolated && !navigationOnly) {
+      await check('offers',()=>otherService(page,'offers'))
+      await check('bills',()=>otherService(page,'bills'))
+      await check('subscriptions',()=>subscriptions(page,api,counts))
+    }
+    if (!singleWidth && !navigationOnly) {
+      await check('dashboard isolated',()=>require('./dashboard-browser.cjs').isolated({page,submit,upload,has,path,shots}))
+    }
+    const widths = navigationOnly ? [375,320,1366,768] : [1366,768,375,320]
+    for (const width of isolated || serviceChecks ? [] : singleWidth ? [singleWidth] : widths) {
+      await check('review navigation '+width,()=>require('./review-navigation.cjs')(
+        {page,button,submit,upload,has,path,shots,counts},width))
+    }
+    console.log('Final FastAPI fake SDK counters:', await counts())
     if (failures.length) throw Error('Failed: '+failures.join(', '))
   } finally {
     await browser?.close()
@@ -89,6 +111,12 @@ async function otherService(page,route) {
     assert.ok(edited.based_on_user_corrections)
     assert.equal(edited.summary.actual_billed_amount,'1355.64')
   }
+  const label=offer?'Clear offer review':'Clear bill review'
+  await button(p,label).click()
+  await button(p,'Cancel').click()
+  await button(p,label).click()
+  await button(p,'Clear').click()
+  assert.ok(await button(p,offer?'Compare Offers':'Analyze Bill').isDisabled())
   await p.close()
 }
 
@@ -303,8 +331,8 @@ async function auditReview(p,api,counts,before,review,eligible) {
   await p.evaluate(()=>location.hash='#/offers')
   await button(p,'Compare Offers').waitFor()
   await p.evaluate(()=>location.hash='#/subscriptions')
-  await button(p,'Analyse Subscriptions').waitFor()
-  assert.equal(await panel.count(),0)
+  await has(panel,'completed (1)','₹999.00')
+  assert.equal(await button(p,'Analyse Subscriptions').count(),0)
   assert.deepEqual(await counts(),before)
   console.log('PASS storage, refresh and navigation')
 }

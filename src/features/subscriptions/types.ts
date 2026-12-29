@@ -95,6 +95,7 @@ export interface Insight {
   potential_one_time_recovery: string | null
   potential_annual_savings: string | null
   combined_annual: string | null
+  combined_monthly?: string | null
   alternatives: {keep_ids: string[]; discontinue_id: string; potential_monthly_savings: string; potential_annual_savings: string}[]
 }
 

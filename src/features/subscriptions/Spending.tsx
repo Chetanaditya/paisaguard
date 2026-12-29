@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Analysis, Candidate, DocumentResult } from './types'
 import { displayDate, eligible, inr, merchant, renewalText, safeText } from './format'
 import { CancelAction } from './CancellationTracking'
+import { useReviewTarget } from '../dashboard/reviewNavigation'
 
 export function SpendingOverview({ data, docs }: { data: Analysis; docs: DocumentResult[] }) {
   const start = docs.map(d => d.start).sort()[0]
@@ -37,10 +38,11 @@ export function SpendingChart({ data }: { data: Analysis }) {
 }
 
 function History({ item, data }: {item: Candidate; data: Analysis}) {
+  const target = useReviewTarget('subscription:' + item.subscription_id)
   const last = item.observations.at(-1)
   const changes = data.findings.observed_changes.filter(c => c.merchant.key === item.merchant.key && c.merchant.category === item.merchant.category)
   return <details className="history">
-    <summary>{merchant(item.subscription_id)} <span>{item.frequency || 'Frequency unknown'} · {inr(last?.amount)}</span></summary>
+    <summary ref={target}>{merchant(item.subscription_id)} <span>{item.frequency || 'Frequency unknown'} · {inr(last?.amount)}</span></summary>
     <p>{item.merchant.category.replaceAll('_', ' ')} · {item.confidence} recurring pattern</p>
     {item.annual_projection != null && <p>Monthly equivalent {inr(item.normalized_monthly_estimate)} · Annual projection {inr(item.annual_projection)}</p>}
     <p>{renewalText(item.renewal?.estimated_date)}</p>
@@ -60,7 +62,7 @@ export function SubscriptionList({ data }: {data: Analysis}) {
     ['Other recurring commitments', other.filter(c => c.merchant.category === 'non_subscription')],
   ]
   return <section className="panel">
-    <h2>Subscription details</h2>
+    <h2 id="subscription-details">Subscription details</h2>
     <input type="search" aria-label="Search merchants" placeholder="Search merchants" value={search} onChange={e => setSearch(e.target.value)} />
     {groups.map(([label, items]) => {
       const filtered = items.filter(c => c.merchant.key.toLowerCase().includes(search.trim().toLowerCase()))
